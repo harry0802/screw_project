@@ -1,0 +1,302 @@
+# Docker 開發 → 正式環境部署 安全手冊
+
+適用範圍：`docker-test` 專案（laravel / work / mes），從 docker 開發環境把成果合併回 `main`、部署到正式環境的所有情況。
+
+---
+
+## 一、先搞懂架構：兩邊是什麼關係
+
+| | 正式環境 | docker-test |
+|---|---|---|
+| 路徑 | `/usr/share/nginx/laravel`（+ work/mes） | `~/docker-test`（另外 clone 出來的獨立副本） |
+| 執行方式 | nginx 直接服務，PHP 直譯執行，**沒有 docker** | 全部跑在 docker-compose 容器裡，備用 port |
+| 部署方式 | 手動在正式環境目錄 `git pull`（通常是 main） | 不會自動部署到正式環境，是獨立的驗證環境 |
+| CI/CD | 沒有 | 沒有 |
+| Rollback 機制 | 沒有，出事人工救 | `docker compose down` 可秒關 |
+
+**關鍵觀念**：docker-test 不是「main 分支被搬進 docker 跑」，是另外 clone 出來、在自己的 `feature/docker-setup` 分支上開發的獨立副本。兩邊程式碼版本本來就是分開的。docker 環境本身**不會**變成正式服務，成果要生效，一樣要走「merge 進 main → 正式環境手動 git pull」這條路。
+
+---
+
+## 二、ERP 資料是怎麼一回事
+
+- `tiptop`（鼎新 ERP）／`old_erp`／`hr`／`wip`／`conmas`：**不是我們的資料庫**，是別的系統本身在營運用的正式資料庫，我們只有唯讀帳號直連正式環境查詢。資料是即時的，不存在「同步」問題，因為每次查詢都是當下最新資料。
+- `webapp`：**才是我們自己的正式資料庫**，使用者透過系統操作（建工單、任務等）寫入。這裡才有「docker 沙盒是空的、要不要同步資料」的問題，因為沙盒是全新建立、沒人操作過的獨立 Oracle 實例。
+- 正式環境本身有兩條會把 ERP 資料寫進 `webapp` 的機制：
+  - **排程**：`app:hr-employee-to-users`（每 30 分鐘，08:00–16:59），從 `hr` 讀在職員工資料 upsert 進 `webapp.USERS`
+  - **使用者觸發**：`ScheduleRunController::store()`，使用者送出工單時，從 `tiptop` 讀工單製程資料複製進 `webapp.SCHEDULES`/`tasks`
+
+沙盒沒有這兩個機制在跑，所以沙盒的 `webapp` 資料庫放著不動，永遠是空的——跟「跑多久」無關。
+
+---
+
+## 三、資料同步指令（`app:sync-webapp-from-prod`）注意事項
+
+用途：把正式環境 `webapp` 的資料（11 張表）唯讀撈出來，覆蓋沙盒本機的 `webapp` 資料，讓開發測試有貼近真實的資料可用。
+
+### 安全保證
+- 只對 `webapp_prod`（正式環境）做 `SELECT`，只對 `webapp`（沙盒本機）做 `truncate`/`insert`
+- 程式碼裡沒有任何一行會對 `webapp_prod` 寫入，正式環境的資料無論同步過程多亂都不會被寫壞
+- 這個保證目前是靠「程式碼沒寫寫入邏輯」撐著，**建議額外跟提供 `webapp_prod` 帳密的人確認，那組帳號在 Oracle 資料庫層級本身只有 SELECT 權限**，這樣就算日後程式改壞也有資料庫層擋著
+
+### 已知技術限制
+- **這支指令絕對不能被合併進 main / 部署到正式環境**：如果正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，任何人在正式環境執行這支指令，會直接把正式 `works`/`tasks`/`schedules`/`users` 清空。合併前必須：
+  1. 加環境守衛（非沙盒環境直接拒絕執行），或
+  2. 直接不合併，永遠留在 `feature/docker-setup` 分支
+- **正式環境 schema 比 migration 定義的還多欄位**：實際查證，`users` 表正式環境有、本機沒有的欄位共 7 個：`code`／`department_id`／`department_name`／`employee_id`／`job_id`／`job_name`／`updated_by`（`RN` 不是真正的資料庫欄位，是 Oracle 分頁 `chunk()` 底層用 `ROW_NUMBER() OVER (...) AS RN` 產生的技術性欄位，會被同步機制自動濾掉）。這代表 migration 不是正式 schema 的完整鏡像。同步指令用「只同步兩邊都有的欄位」（`array_intersect_key` 比對本機實際欄位）處理這個落差，代表同步過去的沙盒資料**缺少部門/職稱相關欄位**，測試依賴這些欄位的功能時要注意，不要誤判成程式 bug；建議之後補一支 migration 把這 7 個欄位加進沙盒 schema
+- **這 11 張表在資料庫層級完全沒有外鍵約束**（查證過全部相關 migration，只有純欄位定義 `unsignedBigInteger`，沒有任何 `foreign()`/`references()`）。這代表：
+  - Insert 順序不會因為外鍵約束報錯（順序只是依欄位命名代表的邏輯依賴手動排的參考順序，不是資料庫強制的）
+  - 但也代表正式環境的資料完整性完全靠應用程式邏輯自律，資料庫不會擋孤兒資料——這是既有風險，跟這次同步無關，長期可考慮幫這些表補上真正的外鍵約束
+- **Oracle 對 CLOB/json 欄位的表（如 `schedules`/`works`）不支援多列批次 insert**（`ORA-22848`），要改成單筆迴圈寫入，不能用 Laravel 預設的批次 `insert($records)`
+- 測試用密碼目前寫死在原始碼裡（`Hash::make('LocalSandbox2026')`），風險低（本來就是假密碼，正式帳密沒有出現在這支指令裡），但建議之後改從 `.env.docker`（已 gitignore）讀取，維持「原始碼不出現任何寫死密碼」的一致性
+- truncate/insert 之間要包在 transaction 裡，失敗要整段 rollback，不要留下沙盒資料表「部分清空、部分還沒寫入」的殘破狀態
+
+---
+
+## 四、「docker 開發」本身，對 git push / 正式環境 pull 有沒有額外風險？
+
+**git push/pull 這個動作本身完全沒有差別**——git 只搬檔案內容的 diff，不管你是在容器裡打字還是在正式環境裡打字，commit 出來的東西一樣。
+
+**真正的風險是「容器裡驗證過 ≠ 正式環境跑起來會一樣」**，具體會出問題的地方：
+
+1. **PHP 版本/擴充套件可能不一致**：docker image 裝的版本如果跟正式環境實際版本沒對齊，容器裡測過的程式碼搬到正式裸機可能行為不同
+2. **檔案權限假設不同**：docker 裡容器內使用者/擁有者設定，跟正式環境實際的檔案權限設定不會自動一致
+3. **nginx 設定不能直接互搬**：docker 的 `edge-nginx` 設定是為容器內部網路寫的（反代到容器名稱），跟正式環境 nginx 實際指到的路徑/upstream 名稱不是同一套。**絕對不能把 docker 的 nginx conf 直接複製到正式環境**，只能當邏輯參考，由熟悉正式環境的人手動重寫
+4. **寫死路徑的風險**：正式環境路徑跟容器內部路徑不同，如果程式碼裡有寫死路徑，兩邊會不一致
+
+---
+
+## 五、安全合併／部署檢查清單
+
+因為沒有 CI/CD、沒有自動化安全網，每一步都要人工確認一次。
+
+### 階段一：合併前，先把 docker 環境裡「危險的東西」清乾淨
+- [ ] 危險指令（如 `SyncWebappFromProd`）確認有環境守衛，或確定不會被合併進 main
+- [ ] `.env.docker`、測試密碼等只給沙盒用的東西，確認已 gitignore，不會被 commit
+
+### 階段二：合併前，跟正式環境現況核對
+- [ ] 在正式環境跑 `git status`（只看不動），確認目前有哪些未 commit 的本機修改
+- [ ] 若有未 commit 修改，先聯絡改動者確認：commit 留底、可捨棄、還是不能被覆蓋
+- [ ] 對照這次改動用到的所有 `env()` key，確認正式環境 `.env` 已有對應值，沒有的話先補上
+- [ ] 這次改動有沒有動到 nginx 設定、檔案權限、PHP 擴充套件？有的話標記出來，不要當一般程式碼改動處理，需要額外人工核對
+
+### 階段三：實際合併
+- [ ] Docker 環境完整測過一輪要合併的功能
+- [ ] 開 PR / 找人 code review（即使沒有自動測試，至少人工看過 diff）
+- [ ] Merge 進 main
+- [ ] 合併前記下正式環境目前的 git commit hash（`git log -1`），作為退回依據
+- [ ] 正式環境執行 `git pull`
+- [ ] 若有新 migration：先確認新欄位跟正式現有 schema 不衝突，才手動決定要不要跑 `php artisan migrate`——**不要自動跑**，尤其正式 schema 已知比 migration 定義的還多欄位
+
+### 階段四：拉下來之後
+- [ ] 用既有驗證方式（如 curl 基準線）確認正式環境正常
+- [ ] 若壞了：用階段三記下的 commit hash，`git reset --hard <上一個 commit>` 退回（破壞性操作，退回前務必再跑一次 `git status`，確認沒有這次 pull 之後才出現的其他人的未 commit 修改）
+
+---
+
+## 六、什麼情況下風險等級不會因為 docker 而升高
+
+如果這次 docker 專案自己的程式碼改動（`config/database.php` 重構、`SyncWebappFromProd` 指令、新增的 migration）**都不合併進 main**，只留在 `feature/docker-setup` 分支，那平常開發完推分支、正式環境拉下來，風險等級**跟一直以來的正常開發一樣**，不會因為主機上多了一個 docker-test 資料夾而變得更危險。
+
+風險只發生在「docker 專案自己的程式碼要合併回 main」的那一刻，這時才需要照本手冊的檢查清單走一遍。
+
+---
+
+## 七、長期方向（不急，先知道有這個選項）
+
+要徹底解決「docker 環境跟正式環境不一致」這件事，長期可以考慮把正式環境也容器化，這樣 docker 裡測過的環境就是正式環境會跑的環境，不會有落差。這是規模大很多的專案，現階段不用馬上做，先靠本手冊的人工核對機制把風險控制住即可。
+
+---
+
+## 八、開發時新增資料表，怎麼安全地部署到正式環境
+
+新增表跟改動既有表風險等級不一樣，可以分開處理。
+
+### 開發階段（docker-test 裡）
+
+1. `php artisan make:migration create_xxx_table` 正常寫 migration
+2. 在沙盒 Oracle Free 跑過，確認建表沒問題
+3. 如果這張新表也要被 `sync-webapp-from-prod` 同步，記得把表名加進該指令的 `TRUNCATE_ORDER`/`INSERT_ORDER` 清單，不然新表不會被同步到
+
+### 部署到正式環境：兩步驟，不是拉下來就自動出現
+
+**`git pull` 只是把 migration 檔案（說明書）搬到正式環境目錄，不會執行任何動作，資料庫不會因此自動長出新表。** 這跟一般 Laravel 開發流程完全一樣，不是 docker 才有的規則：
+
+```
+git pull                      # 只是把新的 migration 檔案拉下來，資料庫還沒變
+php artisan migrate --pretend # 先預覽會執行的 SQL，不會真的跑
+php artisan migrate           # 這一步才真的對正式 Oracle 下 CREATE TABLE
+```
+
+如果 `git pull` 之後忘記執行 `migrate`，程式碼裡任何用到這張新表的功能，一上線就會直接報錯（找不到表）。
+
+### 合併前，多一步核對（根據這次專案的既有情況加的保險）
+
+正式環境已知會有「私下手動加欄位、migration 沒追蹤到」的情況（`users` 表那 7 個欄位就是活生生的例子）。合併新表 migration 前，先在正式環境唯讀查一次，確認沒有同名表：
+
+```sql
+SELECT table_name FROM user_tables WHERE table_name = 'YOUR_NEW_TABLE';
+```
+
+### 一條規則
+
+**Migration 只往前加（新表、新欄位），不要在 migration 裡改名或刪除正式環境可能已經有資料的欄位。** 新表是 `CREATE TABLE`，不動既有資料，風險低；改動既有欄位是完全不同等級的風險，需要另外評估。
+
+---
+
+## 九、Docker 環境初始化與安裝
+
+新人或重新建置環境時的標準流程。
+
+### 目錄結構
+
+```
+docker-test/
+  ├── laravel/       後端（git clone, branch feature/docker-setup）
+  ├── work/          前端（git clone, branch feature/docker-setup）
+  ├── mes/           前端（git clone, branch feature/docker-setup）
+  ├── nginx/         edge nginx（路由 /api /work /mes，比照正式 app.conf）
+  └── docker-compose.yml
+```
+
+### 初始化步驟
+
+```bash
+git clone http://192.168.1.14:3000/jacky/laravel.git
+git clone http://192.168.1.14:3000/jacky/work.git
+git clone http://192.168.1.14:3000/jacky/mes.git
+
+cp laravel/.env.example laravel/.env.docker
+# 編輯 laravel/.env.docker，填入：
+#   - WEBAPP_DB_ORACLE_PASSWORD / WEBAPP_DB_APP_PASSWORD：自己取一組本機測試密碼即可，不是機密
+#   - DB_TIPTOP_* / DB_HR_* / DB_WIP_* / DB_CONMAS_* / DB_OLD_ERP_*：跟 DBA 或 jacky 要現有連線帳密
+#     （這幾組程式碼已確認只有讀取邏輯，沿用現有帳密即可，不需要另外申請唯讀帳號）
+
+docker compose up
+```
+
+完成後：
+- `http://<host>:8081/api/...` — 後端 API（`webapp` 走本機 Oracle Free 沙盒，`tiptop` 等走正式環境唯讀查詢）
+- `http://<host>:8081/work/`、`/mes/` — 前端（build 後的靜態版本，用來驗證整合，不支援 HMR）
+
+`webapp-db` 的 schema 由 `laravel/database/migrations/2026_01_01_*.php` 自動建立，容器啟動時的 entrypoint 會自動執行 `php artisan migrate --database=webapp`，不用手動跑。
+
+### 日常開發模式（HMR，即時熱更新）
+
+```bash
+docker compose --profile dev up work-dev mes-dev laravel-app webapp-db
+```
+- `work` 開發伺服器：`http://<host>:5173`
+- `mes` 開發伺服器：`http://<host>:5174`
+- 這組不經過 edge-nginx，直接對外開 port，改代碼會即時反映在瀏覽器上
+
+---
+
+## 十、基本指令速查
+
+```bash
+# 啟動 / 停止
+docker compose up -d              # 背景啟動整合驗證模式
+docker compose down               # 全部停掉並移除 network（不影響主機其他服務如 GlitchTip）
+docker compose ps                 # 看目前有哪些容器在跑
+
+# 進容器
+docker exec -it docker-test-laravel-app-1 bash          # 進後端容器 shell
+docker exec -it docker-test-laravel-app-1 php artisan tinker   # 開 REPL 測程式邏輯
+
+# 看 log
+docker compose logs -f laravel-app     # 即時看後端 log
+docker compose logs -f webapp-db       # 即時看沙盒資料庫 log
+
+# 重新 build（改了 Dockerfile 或新增了 artisan command 之後）
+docker compose build laravel-app
+docker compose up -d                   # build 完要重新 up 才會用新 image 起容器
+
+# migration 相關（只對本機沙盒 webapp-db 執行，不會動正式環境）
+docker exec -it docker-test-laravel-app-1 php artisan migrate --database=webapp
+docker exec -it docker-test-laravel-app-1 php artisan migrate:status --database=webapp
+
+# 資源監控
+docker stats --no-stream               # 看哪個容器吃最多 CPU/記憶體
+```
+
+---
+
+## 十一、簡單排錯
+
+| 現象 | 原因 | 處理 |
+|---|---|---|
+| 容器起不來 / 行為怪異 | 各種原因，不確定時先重啟最快 | `docker compose down` 再 `docker compose up -d` |
+| 連不到內網其他機器 | 懷疑 docker network 網段跟內網衝突 | `ping -c 3 192.168.1.181`（或任何平常連得到的機器），連不到就 `docker compose down`，恢復正常代表確實是這個環境造成的，下次啟動前檢查 `docker-compose.yml` 的 subnet 設定 |
+| 主機變慢 | 懷疑某個容器吃資源 | `docker stats --no-stream` 看誰吃最多（通常是 `webapp-db`），確認後直接 `docker compose down` 最快 |
+| 懷疑正式環境被影響 | 跟 docker 環境完全無關的獨立檢查 | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/` 和 `https://app.homnreen.com.tw/`，兩者都回 `200` 就是正常 |
+| 新加的 artisan command 執行時找不到 | image 沒重新 build，容器裡還是舊程式碼 | `docker compose build laravel-app && docker compose up -d` |
+| Oracle 批次 insert 報 `ORA-22848` | 表裡有 CLOB/json 欄位，Oracle 的多列批次 insert 語法不支援 LOB 類型 | 改成單筆迴圈 insert，不要用 Laravel 的批次 `insert($records)` |
+| `SELECT *` 意外多出一個 `RN` 欄位 | Oracle 分頁查詢（`chunk()`）底層用 `ROW_NUMBER() OVER (...) AS RN` 實作分頁，不是真正的資料庫欄位 | 正常現象，同步機制用欄位比對會自動濾掉，不用處理 |
+| 不小心把有問題的東西 merge 進 main | — | `git revert <merge-commit-hash>` 再 `git push`。**push/merge 不會自動觸發正式環境部署**，只要沒人手動在 `/usr/share/nginx/laravel` 執行 `git pull`，正式環境不會吃到有問題的版本 |
+
+### 記憶口訣
+```
+容器出事    → docker compose down（秒解）
+懷疑正式環境 → curl 測 8080，跟 Docker 無關，測了就知道
+merge 出事  → git revert，push 不會自動部署，不用慌
+```
+
+---
+
+## 十二、同步正式環境 `webapp` 資料（可選）
+
+只在需要「貼近正式環境真實資料」做測試時才需要，平常開發不需要每次都同步。
+
+### 前置條件
+
+- 需要正式環境 `webapp` 資料庫的唯讀連線資訊（host/service_name/帳號密碼），建議跟提供帳密的人確認**這組帳號在 Oracle 層級本身只有 SELECT 權限**，不要只靠程式碼自律
+- 在 `config/database.php` 新增一組唯讀連線 `webapp_prod` 指向正式環境
+- 連線資訊放在 `.env.docker`（已 gitignore，不會進 git）
+
+### 執行
+
+```bash
+docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
+```
+
+不加 `--force` 會先跳出確認提示，看過警告文字再決定要不要繼續；要略過確認可以加 `--force`。
+
+### 這支指令做的事
+
+- 對正式環境 `webapp_prod` 只做唯讀 `SELECT`（`chunk` 分批讀取），不會寫入正式環境
+- 清空並覆蓋本機沙盒 `webapp` 連線裡對應的 11 張表：`users`／`schedules`／`self_checks`／`tasks`／`works`／`schedule_date`／`self_check_machines`／`self_check_data`／`work_personals`／`work_temperings`／`work_delete_logs`
+- `users` 表密碼一律遮罩成統一的測試密碼雜湊，不搬正式雜湊值
+- 只同步本機沙盒 schema 實際存在的欄位（正式環境獨有、本機沒建的欄位會被跳過，目前已知 `users` 表有 7 個這類欄位：`code`／`department_id`／`department_name`／`employee_id`／`job_id`／`job_name`／`updated_by`）
+
+### 安全機制（已實作）
+
+這支指令用 `GuardsAgainstProdWrite` trait 檢查 `webapp` 連線的 `host` 是不是本機沙盒 `webapp-db`，不是就直接拒絕執行、不會往下跑任何 SQL。就算這支指令被 merge 進 main、正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，執行時也會被程式碼擋下來，不會清空正式的 works/tasks/schedules/users 等表。
+
+`php artisan migrate --database=webapp`（及 `migrate:fresh`/`refresh`/`rollback`/`reset`）也有同等級防呆，見 `AppServiceProvider::boot()`，正式環境手滑執行一樣會被擋。
+
+**即使有這層防呆，還是不建議把這支指令合併進 main**——它的存在本身只對「有沙盒環境」的情境有意義，正式環境不需要這支指令，留在開發分支即可，避免徒增正式環境程式碼的維護面積。
+
+## 十三、同步 TipTop 資料到本機 `HR_TW` schema（可選）
+
+用途：把 TipTop 正式系統的 `SFB_FILE`／`ECI_FILE`／`IMA_FILE` 三張表（唯讀查詢）下載進本機沙盒 Oracle 裡另開的 `HR_TW` schema，讓依賴這幾張表的功能能在本機測試。
+
+### 執行
+
+```bash
+docker exec -it docker-test-laravel-app-1 php artisan app:sync-hr-tw-from-tiptop
+# 或連同 webapp 一起同步：
+docker exec -it docker-test-laravel-app-1 php artisan app:sync-all-from-prod
+```
+
+不加 `--force` 會先跳出確認提示。
+
+### 這支指令做的事
+
+- 對正式環境 `tiptop` 連線只做唯讀 `SELECT`
+- 清空並覆蓋本機沙盒 `hr_tw_local` 連線（同一個 `webapp-db` 容器裡的 `HR_TW` schema）對應的三張表
+- 容器啟動時（`docker/entrypoint.sh`）會自動跑 `app:setup-hr-tw-schema` 建立這個 schema／授權，只碰本機沙盒，不會影響正式環境
+
+### 安全機制
+
+跟 `sync-webapp-from-prod` 一樣，用 `GuardsAgainstProdWrite` 檢查 `hr_tw_local` 連線的 host 是不是沙盒，不是就拒絕執行。同樣建議留在開發分支，不合併進 main。

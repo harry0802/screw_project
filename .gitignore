@@ -1,0 +1,16 @@
+# 應用程式原始碼是各自獨立的 git repo，照 README 指示自行 clone 進來，這裡不追蹤內容
+/laravel/
+/work/
+/mes/
+
+# 本機專屬密碼設定，複製 .env.example 自己建立
+.env
+
+# 個人化開發設定，不是團隊標準流程
+WSL-NATIVE-DEV.md
+
+# 內部決策歷程／一次性紀錄，別人用這個環境不需要知道
+DEVLOG.md
+VERIFICATION.md
+wip-issue-report.md
+audit/
