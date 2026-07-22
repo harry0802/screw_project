@@ -179,12 +179,12 @@ docker compose up
 - `http://<host>:8081/api/...` — 後端 API（`webapp` 走本機 Oracle Free 沙盒，`tiptop` 等走正式環境唯讀查詢）
 - `http://<host>:8081/work/`、`/mes/` — 前端（build 後的靜態版本，用來驗證整合，不支援 HMR）
 
-`webapp-db` 的 schema 由 `laravel/database/migrations/2026_01_01_*.php` 自動建立，容器啟動時的 entrypoint 會自動執行 `php artisan migrate --database=webapp`，不用手動跑。
+`docker-webapp-db` 的 schema 由 `laravel/database/migrations/2026_01_01_*.php` 自動建立，容器啟動時的 entrypoint 會自動執行 `php artisan migrate --database=webapp`，不用手動跑。
 
 ### 日常開發模式（HMR，即時熱更新）
 
 ```bash
-docker compose --profile dev up work-dev mes-dev laravel-app webapp-db
+docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 ```
 - `work` 開發伺服器：`http://<host>:5173`
 - `mes` 開發伺服器：`http://<host>:5174`
@@ -206,13 +206,13 @@ docker exec -it docker-test-laravel-app-1 php artisan tinker   # 開 REPL 測程
 
 # 看 log
 docker compose logs -f laravel-app     # 即時看後端 log
-docker compose logs -f webapp-db       # 即時看沙盒資料庫 log
+docker compose logs -f docker-webapp-db       # 即時看沙盒資料庫 log
 
 # 重新 build（改了 Dockerfile 或新增了 artisan command 之後）
 docker compose build laravel-app
 docker compose up -d                   # build 完要重新 up 才會用新 image 起容器
 
-# migration 相關（只對本機沙盒 webapp-db 執行，不會動正式環境）
+# migration 相關（只對本機沙盒 docker-webapp-db 執行，不會動正式環境）
 docker exec -it docker-test-laravel-app-1 php artisan migrate --database=webapp
 docker exec -it docker-test-laravel-app-1 php artisan migrate:status --database=webapp
 
@@ -228,7 +228,7 @@ docker stats --no-stream               # 看哪個容器吃最多 CPU/記憶體
 |---|---|---|
 | 容器起不來 / 行為怪異 | 各種原因，不確定時先重啟最快 | `docker compose down` 再 `docker compose up -d` |
 | 連不到內網其他機器 | 懷疑 docker network 網段跟內網衝突 | `ping -c 3 192.168.1.181`（或任何平常連得到的機器），連不到就 `docker compose down`，恢復正常代表確實是這個環境造成的，下次啟動前檢查 `docker-compose.yml` 的 subnet 設定 |
-| 主機變慢 | 懷疑某個容器吃資源 | `docker stats --no-stream` 看誰吃最多（通常是 `webapp-db`），確認後直接 `docker compose down` 最快 |
+| 主機變慢 | 懷疑某個容器吃資源 | `docker stats --no-stream` 看誰吃最多（通常是 `docker-webapp-db`），確認後直接 `docker compose down` 最快 |
 | 懷疑正式環境被影響 | 跟 docker 環境完全無關的獨立檢查 | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/` 和 `https://app.homnreen.com.tw/`，兩者都回 `200` 就是正常 |
 | 新加的 artisan command 執行時找不到 | image 沒重新 build，容器裡還是舊程式碼 | `docker compose build laravel-app && docker compose up -d` |
 | Oracle 批次 insert 報 `ORA-22848` | 表裡有 CLOB/json 欄位，Oracle 的多列批次 insert 語法不支援 LOB 類型 | 改成單筆迴圈 insert，不要用 Laravel 的批次 `insert($records)` |
@@ -271,7 +271,7 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
 
 ### 安全機制（已實作）
 
-這支指令用 `GuardsAgainstProdWrite` trait 檢查 `webapp` 連線的 `host` 是不是本機沙盒 `webapp-db`，不是就直接拒絕執行、不會往下跑任何 SQL。就算這支指令被 merge 進 main、正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，執行時也會被程式碼擋下來，不會清空正式的 works/tasks/schedules/users 等表。
+這支指令用 `GuardsAgainstProdWrite` trait 檢查 `webapp` 連線的 `host` 是不是本機沙盒 `docker-webapp-db`，不是就直接拒絕執行、不會往下跑任何 SQL。就算這支指令被 merge 進 main、正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，執行時也會被程式碼擋下來，不會清空正式的 works/tasks/schedules/users 等表。
 
 `php artisan migrate --database=webapp`（及 `migrate:fresh`/`refresh`/`rollback`/`reset`）也有同等級防呆，見 `AppServiceProvider::boot()`，正式環境手滑執行一樣會被擋。
 
@@ -294,7 +294,7 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-all-from-prod
 ### 這支指令做的事
 
 - 對正式環境 `tiptop` 連線只做唯讀 `SELECT`
-- 清空並覆蓋本機沙盒 `hr_tw_local` 連線（同一個 `webapp-db` 容器裡的 `HR_TW` schema）對應的三張表
+- 清空並覆蓋本機沙盒 `hr_tw_local` 連線（同一個 `docker-webapp-db` 容器裡的 `HR_TW` schema）對應的三張表
 - 容器啟動時（`docker/entrypoint.sh`）會自動跑 `app:setup-hr-tw-schema` 建立這個 schema／授權，只碰本機沙盒，不會影響正式環境
 
 ### 安全機制

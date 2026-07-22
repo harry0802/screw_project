@@ -45,7 +45,7 @@ docker compose up
 ## 日常開發模式（HMR，即時熱更新）
 
 ```bash
-docker compose --profile dev up work-dev mes-dev laravel-app webapp-db
+docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 ```
 - `work` 開發伺服器：`http://<host>:5173`
 - `mes` 開發伺服器：`http://<host>:5174`
@@ -55,10 +55,10 @@ docker compose --profile dev up work-dev mes-dev laravel-app webapp-db
 
 | 連線 | 怎麼處理 | 為什麼 |
 |---|---|---|
-| `webapp` | 本機 `webapp-db` 容器（Oracle Free），完全獨立的沙盒 | 程式碼證實有真實寫入（`works`/`tasks` 等 20+ 張表），不能連正式環境 |
+| `webapp` | 本機 `docker-webapp-db` 容器（Oracle Free），完全獨立的沙盒 | 程式碼證實有真實寫入（`works`/`tasks` 等 20+ 張表），不能連正式環境 |
 | `tiptop`／`tiptop_test`／`hr`／`wip`／`conmas`／`old_erp` | 沿用正式環境現有帳密 | 程式碼證實這些連線的 controller 完全沒有寫入路徑（`store`/`update`/`destroy` 都是空殼），唯讀使用安全 |
 
-`webapp-db` 的 schema 由 `laravel/database/migrations/2026_01_01_*.php`（19 個檔案）自動建立，容器啟動時的 entrypoint 會自動執行 `php artisan migrate --database=webapp`。
+`docker-webapp-db` 的 schema 由 `laravel/database/migrations/2026_01_01_*.php`（19 個檔案）自動建立，容器啟動時的 entrypoint 會自動執行 `php artisan migrate --database=webapp`。
 
 ## 開發完畢後，怎麼發佈到正式環境
 
@@ -92,7 +92,7 @@ docker compose --profile dev up work-dev mes-dev laravel-app webapp-db
 cd ~/docker-test
 docker compose down
 ```
-幾秒內停掉並移除 `webapp-db`/`laravel-app`/`edge-nginx`/`work-dev`/`mes-dev` 與對應的 Docker network，不影響 GlitchTip 或主機上其他既有服務。
+幾秒內停掉並移除 `docker-webapp-db`/`laravel-app`/`edge-nginx`/`work-dev`/`mes-dev` 與對應的 Docker network，不影響 GlitchTip 或主機上其他既有服務。
 
 ### 第二層：懷疑網段衝突（連不到內網其他機器）
 ```bash
@@ -102,7 +102,7 @@ ping -c 3 192.168.1.181   # 或任何平常連得到的內網機器
 
 ### 第三層：懷疑主機資源被吃光（變慢）
 ```bash
-docker stats --no-stream   # 看哪個容器吃最多 CPU/記憶體（通常是 webapp-db）
+docker stats --no-stream   # 看哪個容器吃最多 CPU/記憶體（通常是 docker-webapp-db）
 ```
 確認後直接 `docker compose down` 全部停掉最快，不用一個一個關。
 

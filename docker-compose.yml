@@ -1,5 +1,5 @@
 services:
-  webapp-db:
+  docker-webapp-db:
     image: gvenzl/oracle-free:23-slim
     environment:
       ORACLE_PASSWORD: ${WEBAPP_DB_ORACLE_PASSWORD:?請在 .env.docker 設定 WEBAPP_DB_ORACLE_PASSWORD}
@@ -24,7 +24,7 @@ services:
       - ./laravel:/var/www/html
       - laravel_vendor:/var/www/html/vendor   # 蓋在 bind mount 之上，避免 host 端沒有 vendor/ 把 image 裡裝好的蓋掉
     depends_on:
-      webapp-db:
+      docker-webapp-db:
         condition: service_healthy
     networks:
       - devnet
@@ -41,7 +41,7 @@ services:
       - devnet
 
   # ===== 日常開發模式（HMR），用 profile 隔開，預設 `docker compose up` 不會啟動 =====
-  # 啟動方式：docker compose --profile dev up work-dev mes-dev laravel-app webapp-db
+  # 啟動方式：docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
   # 不經過 edge-nginx，port 直接對外發布，確保 Vite HMR WebSocket 正常運作
   work-dev:
     profiles: ["dev"]
