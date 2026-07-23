@@ -76,8 +76,8 @@ docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 
 **merge 前務必確認以下事項**：
 1. `.env.docker` 不會被 commit（已被 `.gitignore` 擋著）
-2. **不要**在正式環境執行 `php artisan migrate --database=webapp`——正式的 `webapp` schema 早就存在，migration 檔案只給本機沙盒用
-3. 如果這次改動包含 `config/database.php` 的 `env()` 參數化，**正式環境的 `.env`（不是 `.env.docker`）要跟著補上對應變數**，而且要填正式帳密，不是本機測試值——這步漏掉，正式環境 pull 完代碼會直接連不上資料庫
+2. **不要**在正式環境執行 `php artisan migrate --database=webapp`——正式的 `webapp` schema 早就存在，migration 檔案只給本機沙盒用（`AppServiceProvider` 有防呆會擋下，但不要靠它，該做的核對還是要做）
+3. 如果這次改動包含 `config/database.php` 的 `env()` 參數化，**正式環境的 `.env`（不是 `.env.docker`）要跟著補上對應變數**，而且要填正式帳密，不是本機測試值。`host`/`port`/`service_name` 這幾個非機密欄位現在有 fallback 預設值頂著，漏補不會斷線；但帳號密碼沒有 fallback，漏補一樣會直接連不上——**這正是這批 docker 化改動曾經真實發生過的一次事故**，詳細經過跟安全遷移流程見 `DEPLOY-SAFETY-HANDBOOK.md` 第十四節
 
 ## 邊界
 

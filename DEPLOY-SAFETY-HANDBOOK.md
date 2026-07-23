@@ -77,7 +77,7 @@
 ### 階段二：合併前，跟正式環境現況核對
 - [ ] 在正式環境跑 `git status`（只看不動），確認目前有哪些未 commit 的本機修改
 - [ ] 若有未 commit 修改，先聯絡改動者確認：commit 留底、可捨棄、還是不能被覆蓋
-- [ ] 對照這次改動用到的所有 `env()` key，確認正式環境 `.env` 已有對應值，沒有的話先補上
+- [ ] 對照這次改動用到的所有 `env()` key，確認正式環境 `.env` 已有對應值，沒有的話先補上（`config/database.php` 的 host/port/service_name 有 fallback 預設值頂著，漏補不會斷線，但帳號密碼沒有 fallback，漏補會直接連線失敗，見第十四節）
 - [ ] 這次改動有沒有動到 nginx 設定、檔案權限、PHP 擴充套件？有的話標記出來，不要當一般程式碼改動處理，需要額外人工核對
 
 ### 階段三：實際合併
@@ -273,7 +273,9 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
 
 這支指令用 `GuardsAgainstProdWrite` trait 檢查 `webapp` 連線的 `host` 是不是本機沙盒 `docker-webapp-db`，不是就直接拒絕執行、不會往下跑任何 SQL。就算這支指令被 merge 進 main、正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，執行時也會被程式碼擋下來，不會清空正式的 works/tasks/schedules/users 等表。
 
-`php artisan migrate --database=webapp`（及 `migrate:fresh`/`refresh`/`rollback`/`reset`）也有同等級防呆，見 `AppServiceProvider::boot()`，正式環境手滑執行一樣會被擋。
+`php artisan migrate --database=webapp`（及 `migrate:fresh`/`refresh`/`rollback`/`reset`）也有同等級防呆，見 `AppServiceProvider::boot()`。
+
+**這段防呆曾經有漏洞，已修復**：舊版邏輯只檢查「這次指令有沒有帶 `--database=webapp` 參數」，沒帶就直接放行——但這批 migration 內部是直接寫死 `Schema::connection('webapp')`，跑最普通、不帶任何參數的 `php artisan migrate` 一樣會對 `webapp` 連線下手，卻能繞過這層檢查。現在已經改成不看命令列參數，只要是 `migrate`/`migrate:fresh`/`migrate:refresh`/`migrate:rollback`/`migrate:reset` 這五個指令中任一個，一律無條件檢查 `webapp` 連線的 host 是不是本機沙盒 `docker-webapp-db`，不是就擋下，正式環境手滑執行才是真的會被擋。
 
 **即使有這層防呆，還是不建議把這支指令合併進 main**——它的存在本身只對「有沙盒環境」的情境有意義，正式環境不需要這支指令，留在開發分支即可，避免徒增正式環境程式碼的維護面積。
 
@@ -300,3 +302,51 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-all-from-prod
 ### 安全機制
 
 跟 `sync-webapp-from-prod` 一樣，用 `GuardsAgainstProdWrite` 檢查 `hr_tw_local` 連線的 host 是不是沙盒，不是就拒絕執行。同樣建議留在開發分支，不合併進 main。
+
+---
+
+## 十四、`config/database.php` 帳密改用 `env()` 讀取——真實發生過的事故與修法
+
+這節記錄一次真實發生過的事故，跟怎麼修，之後有類似的「把寫死設定改成讀環境變數」的改動，照這個流程走。
+
+### 事故經過
+
+docker 化的第一支 commit，把 `config/database.php` 六組連線（`conmas`/`webapp`/`tiptop`/`tiptop_test`/`hr`/`wip`，後來又加了 `old_erp`）的 host/port/帳號/密碼全部從寫死改成 `env()` 讀取，而且**沒有給任何 fallback 預設值**。這批改動被 `git pull` 到正式環境後，因為正式環境的 `.env` 從來沒有這些新變數（改用 `env()` 讀取是這批 docker 開發用的新做法，正式環境沒同步補上），`env()` 讀不到值就回傳 `null`，六個連線的 `host` 全部變成 `null`，正式環境瞬間所有 API 都找不到資料。當時用 `git reset --hard` 退回上一個 commit 排除，正式環境才恢復正常。
+
+**根本原因就一句話**：`config/database.php` 會版控、跟著 `git pull` 走；`.env` 不會版控、每個環境自己維護。改了前者的讀取方式，卻沒同步後者的內容，兩邊對不起來。
+
+### 修法：非機密欄位給 fallback，機密欄位不給
+
+```php
+'webapp' => [
+    'host'          => env('DB_WEBAPP_HOST', '192.168.1.181'),   // 非機密，給預設值
+    'port'          => env('DB_WEBAPP_PORT', '1521'),             // 非機密，給預設值
+    'service_name'  => env('DB_WEBAPP_SERVICE_NAME', 'topprod'),  // 非機密，給預設值
+    'username'      => env('DB_WEBAPP_USERNAME'),                 // 機密，不給預設值
+    'password'      => env('DB_WEBAPP_PASSWORD'),                 // 機密，不給預設值
+    ...
+],
+```
+
+預設值填「正式環境目前實際在用的值」。這樣即使 `.env` 完全沒補這批 key，host/port/service_name 也能連到正確的伺服器，只有帳密會是空字串，連線會在認證階段明確失敗（`ORA-01017` 之類清楚的錯誤），不會是「host 是 null，完全連不到、回空資料」這種曖昧到難以排查的狀況。
+
+**帳號密碼故意不給 fallback**：不能把正式環境密碼明碼寫回這個會版控的檔案，這樣做等於撤回「密碼不進版控」這個改動原本想達成的目標。
+
+**曾經考慮過、後來放棄的做法**：在 `AppServiceProvider::boot()` 加一段「機密 env key 沒填就讓應用程式直接啟動失敗」的檢查。放棄的原因是 blast radius 太大——這 7 組連線都有真實程式碼在用，只要其中任何 1 組缺 1 個 key（哪怕是使用頻率最低的功能），就會讓**整個應用程式**開機失敗、所有功能一起斷線，比原本的事故還嚴重。如果之後想做這類檢查，應該做成**部署前的檢查腳本**（比對 `config/database.php` 用到的 `env()` key 跟目標環境 `.env` 是否對齊，部署前跑，跑不過就不給部署），而不是寫進應用程式執行期的邏輯裡，這樣失敗只會擋住部署動作本身，不會讓正在服務流量的正式環境整個掛掉。
+
+### 安全的遷移流程：先建影子連線驗證，再切換
+
+正式環境把既有寫死連線改成 `env()` 讀取時，實際採用、驗證有效的流程：
+
+1. **先確認 `.env` 已經補齊要用到的 key**，值跟現在寫死的值一致（唯讀查 `user_tab_columns`/實際連線測試皆可）
+2. **在 `config/database.php` 建立一組同樣設定、但用 `_envtest` 結尾命名的暫時連線**（例如 `webapp_envtest`），改用 `env()` 讀取，**跟原本寫死的連線並存**，不動原本的
+3. 對 `_envtest` 連線做唯讀連線測試，逐一確認每組結果（連得上/連不上/什麼錯誤）跟原本寫死值連線測試的結果**完全一致**
+4. 確認一致後，才把正式連線名稱換成 `env()` 版本，刪除 `_envtest` 暫時連線
+5. 再用正式連線名稱重新測一次，確認切換後行為沒有 regression
+
+這個流程能讓「改讀取方式」跟「驗證新方式沒問題」分開進行，不會有「改完就是正式版本、一有問題就是正式環境出事」的空窗期。
+
+### 已知的既有問題（跟這次改動無關，不要誤判成新出的 bug）
+
+- **`trigger_rotary_part`**：`config/database.php` 裡寫死的密碼實際登入會失敗（`ORA-01017`），這是既有問題，不是這次改動造成的，需要跟 DBA 核對正確密碼
+- **`wip`**：TLS 交握失敗（`dh key too small`），是那台 SQL Server 憑證/DH 參數過舊，跟帳密對不對無關，待 IT 部門處理，不要自行降低加密安全等級將就
