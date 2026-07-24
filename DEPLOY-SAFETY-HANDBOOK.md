@@ -68,25 +68,45 @@
 
 ## 五、安全合併／部署檢查清單
 
-因為沒有 CI/CD、沒有自動化安全網，每一步都要人工確認一次。
+因為沒有 CI/CD、沒有自動化安全網，大部分步驟仍要人工確認一次；但兩個方向各有一支
+腳本把最容易出錯、最機械化的部分自動化了，詳細用法見
+[`laravel/scripts/README.md`](laravel/scripts/README.md)：
+
+```
+origin/main ──(A：開發機器日常，用 safe-merge.sh)──> feature/docker-setup
+feature/docker-setup ──(B：無腳本，手動 git cherry-pick)──> main
+origin/main ──(C：部署，用 safe-pull.sh)──────────────────> 正式環境
+```
+
+**B 這個方向刻意不做自動化合併**——`feature/docker-setup` 上一批 dev-only 沙盒工具
+（`GuardsAgainstProdWrite.php`、sandbox migration 等，完整清單見
+`laravel/.merge-protect`）設計上就不該進 main，整支 merge 會把它們一起帶過去；正確做法
+是 `git cherry-pick` 只挑真正要上的 commit，決策記錄見
+[`laravel/docs/adr/0001-pre-merge-commit-hook-for-dev-only-files.md`](laravel/docs/adr/0001-pre-merge-commit-hook-for-dev-only-files.md)。
 
 ### 階段一：合併前，先把 docker 環境裡「危險的東西」清乾淨
-- [ ] 危險指令（如 `SyncWebappFromProd`）確認有環境守衛，或確定不會被合併進 main
+- [ ] 危險指令（如 `SyncWebappFromProd`）確認有環境守衛，或確認它在 `laravel/.merge-protect`
+      清單裡（代表不會被 cherry-pick 進 main）
 - [ ] `.env.docker`、測試密碼等只給沙盒用的東西，確認已 gitignore，不會被 commit
 
 ### 階段二：合併前，跟正式環境現況核對
-- [ ] 在正式環境跑 `git status`（只看不動），確認目前有哪些未 commit 的本機修改
+- [ ] 在正式環境跑 `git status`（只看不動），確認目前有哪些未 commit 的本機修改——
+      `safe-pull.sh` 現在會自動做這個檢查、不乾淨直接擋下，但正式合併前手動先看一次仍是好習慣
 - [ ] 若有未 commit 修改，先聯絡改動者確認：commit 留底、可捨棄、還是不能被覆蓋
-- [ ] 對照這次改動用到的所有 `env()` key，確認正式環境 `.env` 已有對應值，沒有的話先補上（`config/database.php` 的 host/port/service_name 有 fallback 預設值頂著，漏補不會斷線，但帳號密碼沒有 fallback，漏補會直接連線失敗，見第十四節）
+- [ ] 這次改動用到的 `env()` key，`safe-pull.sh` 會在 `git pull` 前自動掃描 **全部**
+      `config/*.php`（不只 `database.php`）並跟正式環境 `.env` 比對，缺了會直接擋下，
+      不用再手動逐一核對（帳號密碼沒有 fallback，漏補會直接連線失敗，見第十四節）
 - [ ] 這次改動有沒有動到 nginx 設定、檔案權限、PHP 擴充套件？有的話標記出來，不要當一般程式碼改動處理，需要額外人工核對
 
 ### 階段三：實際合併
 - [ ] Docker 環境完整測過一輪要合併的功能
 - [ ] 開 PR / 找人 code review（即使沒有自動測試，至少人工看過 diff）
-- [ ] Merge 進 main
+- [ ] Merge 進 main（用 `git cherry-pick`，不是整支 branch merge——見本節開頭說明）
 - [ ] 合併前記下正式環境目前的 git commit hash（`git log -1`），作為退回依據
-- [ ] 正式環境執行 `git pull`
-- [ ] 若有新 migration：先確認新欄位跟正式現有 schema 不衝突，才手動決定要不要跑 `php artisan migrate`——**不要自動跑**，尤其正式 schema 已知比 migration 定義的還多欄位
+- [ ] 正式環境執行 `./laravel/scripts/safe-pull.sh main`（取代單純 `git pull`：自動檢查
+      working tree 乾淨、自動核對全部 config 的 env key、強制 `--ff-only` 不會靜默建出
+      意外的 merge commit）
+- [ ] 若有新 migration：先確認新欄位跟正式現有 schema 不衝突，才手動決定要不要跑 `php artisan migrate`——**不要自動跑**，尤其正式 schema 已知比 migration 定義的還多欄位（`safe-pull.sh` 刻意不包含這步，見 `laravel/scripts/README.md`）
 
 ### 階段四：拉下來之後
 - [ ] 用既有驗證方式（如 curl 基準線）確認正式環境正常
