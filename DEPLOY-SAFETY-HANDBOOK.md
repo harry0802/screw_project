@@ -6,13 +6,13 @@
 
 ## 一、先搞懂架構：兩邊是什麼關係
 
-| | 正式環境 | docker-test |
-|---|---|---|
-| 路徑 | `/usr/share/nginx/laravel`（+ work/mes） | `~/docker-test`（另外 clone 出來的獨立副本） |
-| 執行方式 | nginx 直接服務，PHP 直譯執行，**沒有 docker** | 全部跑在 docker-compose 容器裡，備用 port |
-| 部署方式 | 手動在正式環境目錄 `git pull`（通常是 main） | 不會自動部署到正式環境，是獨立的驗證環境 |
-| CI/CD | 沒有 | 沒有 |
-| Rollback 機制 | 沒有，出事人工救 | `docker compose down` 可秒關 |
+|               | 正式環境                                      | docker-test                                  |
+| ------------- | --------------------------------------------- | -------------------------------------------- |
+| 路徑          | `/usr/share/nginx/laravel`（+ work/mes）      | `~/docker-test`（另外 clone 出來的獨立副本） |
+| 執行方式      | nginx 直接服務，PHP 直譯執行，**沒有 docker** | 全部跑在 docker-compose 容器裡，備用 port    |
+| 部署方式      | 手動在正式環境目錄 `git pull`（通常是 main）  | 不會自動部署到正式環境，是獨立的驗證環境     |
+| CI/CD         | 沒有                                          | 沒有                                         |
+| Rollback 機制 | 沒有，出事人工救                              | `docker compose down` 可秒關                 |
 
 **關鍵觀念**：docker-test 不是「main 分支被搬進 docker 跑」，是另外 clone 出來、在自己的 `feature/docker-setup` 分支上開發的獨立副本。兩邊程式碼版本本來就是分開的。docker 環境本身**不會**變成正式服務，成果要生效，一樣要走「merge 進 main → 正式環境手動 git pull」這條路。
 
@@ -35,11 +35,13 @@
 用途：把正式環境 `webapp` 的資料（11 張表）唯讀撈出來，覆蓋沙盒本機的 `webapp` 資料，讓開發測試有貼近真實的資料可用。
 
 ### 安全保證
+
 - 只對 `webapp_prod`（正式環境）做 `SELECT`，只對 `webapp`（沙盒本機）做 `truncate`/`insert`
 - 程式碼裡沒有任何一行會對 `webapp_prod` 寫入，正式環境的資料無論同步過程多亂都不會被寫壞
 - 這個保證目前是靠「程式碼沒寫寫入邏輯」撐著，**建議額外跟提供 `webapp_prod` 帳密的人確認，那組帳號在 Oracle 資料庫層級本身只有 SELECT 權限**，這樣就算日後程式改壞也有資料庫層擋著
 
 ### 已知技術限制
+
 - **這支指令絕對不能被合併進 main / 部署到正式環境**：如果正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，任何人在正式環境執行這支指令，會直接把正式 `works`/`tasks`/`schedules`/`users` 清空。合併前必須：
   1. 加環境守衛（非沙盒環境直接拒絕執行），或
   2. 直接不合併，永遠留在 `feature/docker-setup` 分支
@@ -85,11 +87,13 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 [`laravel/docs/adr/0001-pre-merge-commit-hook-for-dev-only-files.md`](laravel/docs/adr/0001-pre-merge-commit-hook-for-dev-only-files.md)。
 
 ### 階段一：合併前，先把 docker 環境裡「危險的東西」清乾淨
+
 - [ ] 危險指令（如 `SyncWebappFromProd`）確認有環境守衛，或確認它在 `laravel/.merge-protect`
       清單裡（代表不會被 cherry-pick 進 main）
 - [ ] `.env.docker`、測試密碼等只給沙盒用的東西，確認已 gitignore，不會被 commit
 
 ### 階段二：合併前，跟正式環境現況核對
+
 - [ ] 在正式環境跑 `git status`（只看不動），確認目前有哪些未 commit 的本機修改——
       `safe-pull.sh` 現在會自動做這個檢查、不乾淨直接擋下，但正式合併前手動先看一次仍是好習慣
 - [ ] 若有未 commit 修改，先聯絡改動者確認：commit 留底、可捨棄、還是不能被覆蓋
@@ -99,6 +103,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 - [ ] 這次改動有沒有動到 nginx 設定、檔案權限、PHP 擴充套件？有的話標記出來，不要當一般程式碼改動處理，需要額外人工核對
 
 ### 階段三：實際合併
+
 - [ ] Docker 環境完整測過一輪要合併的功能
 - [ ] 開 PR / 找人 code review（即使沒有自動測試，至少人工看過 diff）
 - [ ] Merge 進 main（用 `git cherry-pick`，不是整支 branch merge——見本節開頭說明）
@@ -109,6 +114,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 - [ ] 若有新 migration：先確認新欄位跟正式現有 schema 不衝突，才手動決定要不要跑 `php artisan migrate`——**不要自動跑**，尤其正式 schema 已知比 migration 定義的還多欄位（`safe-pull.sh` 刻意不包含這步，見 `laravel/scripts/README.md`）
 
 ### 階段四：拉下來之後
+
 - [ ] 用既有驗證方式（如 curl 基準線）確認正式環境正常
 - [ ] 若壞了：用階段三記下的 commit hash，`git reset --hard <上一個 commit>` 退回（破壞性操作，退回前務必再跑一次 `git status`，確認沒有這次 pull 之後才出現的其他人的未 commit 修改）
 
@@ -196,6 +202,7 @@ docker compose up
 ```
 
 完成後：
+
 - `http://<host>:8081/api/...` — 後端 API（`webapp` 走本機 Oracle Free 沙盒，`tiptop` 等走正式環境唯讀查詢）
 - `http://<host>:8081/work/`、`/mes/` — 前端（build 後的靜態版本，用來驗證整合，不支援 HMR）
 
@@ -206,6 +213,7 @@ docker compose up
 ```bash
 docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 ```
+
 - `work` 開發伺服器：`http://<host>:5173`
 - `mes` 開發伺服器：`http://<host>:5174`
 - 這組不經過 edge-nginx，直接對外開 port，改代碼會即時反映在瀏覽器上
@@ -244,18 +252,19 @@ docker stats --no-stream               # 看哪個容器吃最多 CPU/記憶體
 
 ## 十一、簡單排錯
 
-| 現象 | 原因 | 處理 |
-|---|---|---|
-| 容器起不來 / 行為怪異 | 各種原因，不確定時先重啟最快 | `docker compose down` 再 `docker compose up -d` |
-| 連不到內網其他機器 | 懷疑 docker network 網段跟內網衝突 | `ping -c 3 192.168.1.181`（或任何平常連得到的機器），連不到就 `docker compose down`，恢復正常代表確實是這個環境造成的，下次啟動前檢查 `docker-compose.yml` 的 subnet 設定 |
-| 主機變慢 | 懷疑某個容器吃資源 | `docker stats --no-stream` 看誰吃最多（通常是 `docker-webapp-db`），確認後直接 `docker compose down` 最快 |
-| 懷疑正式環境被影響 | 跟 docker 環境完全無關的獨立檢查 | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/` 和 `https://app.homnreen.com.tw/`，兩者都回 `200` 就是正常 |
-| 新加的 artisan command 執行時找不到 | image 沒重新 build，容器裡還是舊程式碼 | `docker compose build laravel-app && docker compose up -d` |
-| Oracle 批次 insert 報 `ORA-22848` | 表裡有 CLOB/json 欄位，Oracle 的多列批次 insert 語法不支援 LOB 類型 | 改成單筆迴圈 insert，不要用 Laravel 的批次 `insert($records)` |
-| `SELECT *` 意外多出一個 `RN` 欄位 | Oracle 分頁查詢（`chunk()`）底層用 `ROW_NUMBER() OVER (...) AS RN` 實作分頁，不是真正的資料庫欄位 | 正常現象，同步機制用欄位比對會自動濾掉，不用處理 |
-| 不小心把有問題的東西 merge 進 main | — | `git revert <merge-commit-hash>` 再 `git push`。**push/merge 不會自動觸發正式環境部署**，只要沒人手動在 `/usr/share/nginx/laravel` 執行 `git pull`，正式環境不會吃到有問題的版本 |
+| 現象                                | 原因                                                                                              | 處理                                                                                                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 容器起不來 / 行為怪異               | 各種原因，不確定時先重啟最快                                                                      | `docker compose down` 再 `docker compose up -d`                                                                                                                                  |
+| 連不到內網其他機器                  | 懷疑 docker network 網段跟內網衝突                                                                | `ping -c 3 192.168.1.181`（或任何平常連得到的機器），連不到就 `docker compose down`，恢復正常代表確實是這個環境造成的，下次啟動前檢查 `docker-compose.yml` 的 subnet 設定        |
+| 主機變慢                            | 懷疑某個容器吃資源                                                                                | `docker stats --no-stream` 看誰吃最多（通常是 `docker-webapp-db`），確認後直接 `docker compose down` 最快                                                                        |
+| 懷疑正式環境被影響                  | 跟 docker 環境完全無關的獨立檢查                                                                  | `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/` 和 `https://app.homnreen.com.tw/`，兩者都回 `200` 就是正常                                                     |
+| 新加的 artisan command 執行時找不到 | image 沒重新 build，容器裡還是舊程式碼                                                            | `docker compose build laravel-app && docker compose up -d`                                                                                                                       |
+| Oracle 批次 insert 報 `ORA-22848`   | 表裡有 CLOB/json 欄位，Oracle 的多列批次 insert 語法不支援 LOB 類型                               | 改成單筆迴圈 insert，不要用 Laravel 的批次 `insert($records)`                                                                                                                    |
+| `SELECT *` 意外多出一個 `RN` 欄位   | Oracle 分頁查詢（`chunk()`）底層用 `ROW_NUMBER() OVER (...) AS RN` 實作分頁，不是真正的資料庫欄位 | 正常現象，同步機制用欄位比對會自動濾掉，不用處理                                                                                                                                 |
+| 不小心把有問題的東西 merge 進 main  | —                                                                                                 | `git revert <merge-commit-hash>` 再 `git push`。**push/merge 不會自動觸發正式環境部署**，只要沒人手動在 `/usr/share/nginx/laravel` 執行 `git pull`，正式環境不會吃到有問題的版本 |
 
 ### 記憶口訣
+
 ```
 容器出事    → docker compose down（秒解）
 懷疑正式環境 → curl 測 8080，跟 Docker 無關，測了就知道
@@ -301,7 +310,9 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
 
 ## 十三、同步 TipTop 資料到本機 `HR_TW` schema（可選）
 
-用途：把 TipTop 正式系統的 `SFB_FILE`／`ECI_FILE`／`IMA_FILE` 三張表（唯讀查詢）下載進本機沙盒 Oracle 裡另開的 `HR_TW` schema，讓依賴這幾張表的功能能在本機測試。
+用途：把 TipTop 正式系統的 `SFA_FILE`／`SFB_FILE`／`ECI_FILE`／`IMA_FILE` 四張表（唯讀查詢）下載進本機沙盒 Oracle 裡另開的 `HR_TW` schema，讓依賴這幾張表的功能能在本機測試。
+
+**`SFA_FILE` 是 2026-07-24 補上的**：`PrepareController` 在前一天（`af169ce`）的功能開發中新增了對 `HR_TW.SFA_FILE` 的 join，但當時沒有同步把這張表加進本機 `HR_TW` schema 的建表 migration／同步範圍／`webapp` 授權清單，導致 `/api/work/prepare` 直接噴 `ORA-00942: table or view "HR_TW"."SFA_FILE" does not exist`。修復時發現 `SFA_FILE` 正式環境有 70 萬筆以上、`SFB_FILE` 有 36 萬筆，遠比 `ECI_FILE`/`IMA_FILE`（十萬筆內）大很多，若整表同步 `SFA_FILE` 要跑 2 小時以上；改成**只同步本機 `schedules.work_order_id` 實際出現過的工單**（實測約 3,500 個，比全表少 200 倍），大幅縮短同步時間，其餘三張表維持全表同步。
 
 ### 執行
 
@@ -316,8 +327,9 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-all-from-prod
 ### 這支指令做的事
 
 - 對正式環境 `tiptop` 連線只做唯讀 `SELECT`
-- 清空並覆蓋本機沙盒 `hr_tw_local` 連線（同一個 `docker-webapp-db` 容器裡的 `HR_TW` schema）對應的三張表
+- 清空並覆蓋本機沙盒 `hr_tw_local` 連線（同一個 `docker-webapp-db` 容器裡的 `HR_TW` schema）對應的四張表；`SFA_FILE` 只同步本機 `schedules` 實際用到的工單，其餘三張表整表同步
 - 容器啟動時（`docker/entrypoint.sh`）會自動跑 `app:setup-hr-tw-schema` 建立這個 schema／授權，只碰本機沙盒，不會影響正式環境
+- **新增這 4 張表以外的表時**：記得同步補 3 個地方，缺一個都會噴錯或悄悄查不到資料——① 本機 `hr_tw_local` 建表 migration ② 這支指令的 `TABLES` 同步清單 ③ `SetupHrTwSchema::grantTablesToWebapp()` 的跨 schema 授權清單（`webapp` 連線沒被授權的話，表跟資料都有了照樣是 `ORA-00942`）
 
 ### 安全機制
 
