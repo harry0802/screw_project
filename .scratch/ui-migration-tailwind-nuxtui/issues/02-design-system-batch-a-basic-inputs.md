@@ -39,3 +39,22 @@
 - `npm run build` 這次會失敗在 `vite-plugin-pwa` 的 workbox 2 MiB 單檔 precache 上限（新舊兩套
   元件庫暫時並存，主 bundle 從 ~2.08MB 漲到 ~2.31MB）——已把 `maximumFileSizeToCacheInBytes` 暫時
   調到 4 MiB（`vite.config.js`），票 11 拔除 Bootstrap/PrimeVue 依賴後應該調回預設值再確認實際大小。
+
+**code-review 抓到並已修正的兩個問題：**
+
+- **`BaseInputNumber` 原本只有失焦/Enter/±按鈕才更新 v-model**：Reka UI 的 `NumberField`
+  逐字輸入時只更新它內部一個沒有對外曝露的顯示用 text ref，`modelValue` 只在
+  `applyInputValue`（blur/Enter）或按鈕 handler 才寫回——跟遷移前 PrimeVue InputNumber
+  「打字當下就即時更新 v-model」不一樣，會讓 `ReportModal.vue` 這類靠 `@input` 即時試算的欄位
+  （`liveStartQuantity`/`liveEndQuantity`/`liveUnitWeight`、`productionQty`）在使用者輸入過程中
+  沒有更新。已在 `BaseInputNumber.vue` 補上原生 `@input` 監聽，自己解析目前顯示文字寫回
+  `modelValue` 並同步 emit `input`，兩邊都會更新（Reka 自己的 blur commit 邏輯是幂等的）。
+  `BaseInputNumber.test.ts` 新增測試直接斷言 `update:modelValue` 逐字觸發，不是只看 DOM 顯示值
+  （原本那個測試只斷言 `toHaveValue`，抓不到這個 regression，因為顯示值本來就是即時更新的，
+  只有 v-model 沒有）。
+- **`BaseSelect` 群組標頭借用 disabled 項目繞過 Nuxt UI `type:'label'` 不吃 slot 的限制**，卻
+  沒排除掉共用的 `.cn-select-option[data-disabled]` 變暗 + `pointer-events:none` 樣式——會讓
+  群組標頭視覺上跟真的被 disable 的選項一樣（半透明），且 `pointer-events:none` 會連帶擋掉
+  `#optiongroup` 裡的互動內容（如 `QueryDetailStationReportForm.vue` 的摺疊按鈕）。已在
+  `BaseSelect.vue` 給群組標頭項目加專屬 `class: 'cn-select-option--group-header'`，CSS 蓋掉
+  變暗與 `pointer-events:none`。新增測試驗證 `#optiongroup` 裡的按鈕點擊仍會正常觸發。
