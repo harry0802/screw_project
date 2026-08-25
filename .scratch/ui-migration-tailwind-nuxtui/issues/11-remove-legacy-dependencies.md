@@ -23,3 +23,5 @@
 
 - `workbox.maximumFileSizeToCacheInBytes`（`vite.config.js`）原本設 4 MiB 並註記「票 11 拔除舊依賴後可調回預設值」，但因 Bootstrap/BVN 依上述原因無法拔除，bundle precache 仍 ~2.6 MiB、超過 workbox 預設 2 MiB 上限，這個設定值暫時無法調回，註解已更新說明原因與解除條件
 - **2026-08-25 決定：不動 SelfCheck，讓它繼續用現有 Bootstrap/BVN/PrimeVue 運作，這次只處理遷移範圍內的四個模組。** 不另開「SelfCheck 停用/遷移」票。本票剩下的 4 個未完成項目（套件移除、`_component-patches.scss` 刪除、`vite.config.js` resolver 移除）因此是長期不會執行，不是暫緩——`bootstrap`/`bootstrap-vue-next`/`_component-patches.scss`/`BootstrapVueNextResolver()` 視為 SelfCheck 的固定依賴永久保留。若未來 SelfCheck 真的要停用/重寫，屆時可依原始 checklist 直接執行，技術上沒有其他阻礙。
+
+**2026-08-25 後續更新：** 上述「不動 SelfCheck」的假設在實測後不成立——`nuxt-ui.css` 的 `layer(bootstrap)` 讓 Tailwind utilities 對所有一般宣告無條件贏過 Bootstrap，SelfCheck 的 `.nav-tabs`/`.btn-outline-primary` 等視覺被 Tailwind preflight 系統性歸零（見 `.scratch/selfcheck-nuxtui-migration/spec.md` 根因診斷）。SelfCheck 已依該 spec 完成 Nuxt UI 遷移，本票原本因 SelfCheck Out of Scope 而卡住的 4 個未完成項目（`bootstrap`/`bootstrap-vue-next` 套件移除、`_component-patches.scss` 清理、`vite.config.js` 的 `BootstrapVueNextResolver()` 移除）已全數補做完成，本票不再是 partially-blocked，SelfCheck Out of Scope 但書正式解除。
