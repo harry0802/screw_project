@@ -4,7 +4,7 @@
 
 **Blocked by:** 07、08、09、10 — 所有模組替換完成
 
-**Status:** partially-blocked（PrimeVue／死依賴已拔除；Bootstrap／bootstrap-vue-next 因 SelfCheck 模組仍在用而無法移除，非本票能解的範圍）
+**Status:** done-as-scoped（PrimeVue／死依賴已拔除；Bootstrap／bootstrap-vue-next／`_component-patches.scss` 因 SelfCheck 仍在用刻意保留——2026-08-25 與使用者確認：SelfCheck 維持現狀運作，不排入停用/重寫排程，本票剩餘 4 項不是「延後」而是「不會做」，票視為完成）
 
 - [x] 移除 PrimeVue 相關套件 — `primevue` 從 `package.json` 移除；`AppErrorProd.vue` 是全站唯一殘留直接 `import ... from "primevue/xxx"` 的檔案（票 02-06/08 都沒動到它，先前的假設「design-system 已在票 02-06 全數改用 Nuxt UI」不含這個檔案），已改用 `BaseButton`（design-system）+ 純 Tailwind/token 排版重寫；連帶移除 `src/modules/core/design-system/presets/bootstrap.ts`（PrimeVue PT preset）、`design-system/index.ts` 的 `PrimeVue`/`bootstrapPreset` export、`main.js` 的 `app.use(PrimeVue, ...)` 註冊、`patches/primevue+4.5.5.patch`（連帶的過時修補說明也一併從 `QueryDetailStationReportForm.vue` 註解移除）
 - [x] 移除死依賴 `vue-multiselect`、`@vuepic/vue-datepicker` — 已確認全站零引用，`npm uninstall` 完成
@@ -22,4 +22,4 @@
 **實作備註（供後續票券參考）：**
 
 - `workbox.maximumFileSizeToCacheInBytes`（`vite.config.js`）原本設 4 MiB 並註記「票 11 拔除舊依賴後可調回預設值」，但因 Bootstrap/BVN 依上述原因無法拔除，bundle precache 仍 ~2.6 MiB、超過 workbox 預設 2 MiB 上限，這個設定值暫時無法調回，註解已更新說明原因與解除條件
-- 若之後真的要決定拔掉 SelfCheck 這條路（票 14 觀察期後、或另開一張「SelfCheck 停用/遷移」票），屆時本票剩下的 4 個未完成項目（套件移除、`_component-patches.scss` 刪除、`vite.config.js` resolver 移除）可以直接照原始 checklist 執行，技術上沒有其他阻礙——現在的程式碼已經是「除了 SelfCheck 這個已知例外，全站零 Bootstrap/PrimeVue 依賴」的乾淨狀態
+- **2026-08-25 決定：不動 SelfCheck，讓它繼續用現有 Bootstrap/BVN/PrimeVue 運作，這次只處理遷移範圍內的四個模組。** 不另開「SelfCheck 停用/遷移」票。本票剩下的 4 個未完成項目（套件移除、`_component-patches.scss` 刪除、`vite.config.js` resolver 移除）因此是長期不會執行，不是暫緩——`bootstrap`/`bootstrap-vue-next`/`_component-patches.scss`/`BootstrapVueNextResolver()` 視為 SelfCheck 的固定依賴永久保留。若未來 SelfCheck 真的要停用/重寫，屆時可依原始 checklist 直接執行，技術上沒有其他阻礙。

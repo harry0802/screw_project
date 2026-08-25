@@ -1,3 +1,12 @@
+## 共用規範
+
+@.claude/rules/core-coding-style.md
+@.claude/rules/constants-and-magic-values.md
+@.claude/rules/async-domain-rules.md
+@.claude/rules/composable-design-patterns.md
+@.claude/rules/vue-style-guide.md
+@.claude/rules/vitest-testing-principle.md
+
 ## Agent skills
 
 ### Issue tracker

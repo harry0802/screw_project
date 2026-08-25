@@ -1,6 +1,6 @@
 ---
 name: docker-dev-workflow
-description: Runs this repo's three-stage docker-dev-to-prod workflow (pull main into feature/docker-setup safely, run the read-only dev-only-file health check, then walk DEPLOY-SAFETY-HANDBOOK.md's merge/deploy checklist). Use when the user wants to sync feature/docker-setup with main without losing local schema/docker/env, wants a maintenance/health-check pass on the dev-only protection mechanism, or wants to safely merge/deploy docker-test changes toward production.
+description: Runs this repo's test-gated docker-dev-to-prod workflow — Stage 1 (analyze via the read-only dev-only-file health check, execute the protected pull of main into feature/docker-setup, then verify no protected/dev-only file was broken) followed by Stage 2 (walk DEPLOY-SAFETY-HANDBOOK.md's merge/deploy checklist toward main/production). Each sub-stage must pass its own test before the next starts. Use when the user wants to sync feature/docker-setup with main without losing local schema/docker/env, wants a maintenance/health-check pass on the dev-only protection mechanism, or wants to safely merge/deploy docker-test changes toward production.
 ---
 
 # Docker Dev Workflow
@@ -9,7 +9,19 @@ Three sequential stages. Each stage ends before the next starts, and **you must 
 
 ## Stage 1 — Pull `origin/main` into `feature/docker-setup` without losing local-only stuff
 
-Local schema, docker config, and `.env.docker` must never be silently overwritten by a merge. Use the existing protection tooling instead of a plain `git merge`.
+Local schema, docker config, and `.env.docker` must never be silently overwritten by a merge. This stage has three sub-stages, each gated on the previous one passing its own test — do not advance to the next sub-stage until the current one is verified safe. Each sub-stage's result must be reported to the user before moving to the next.
+
+### 1a. 分析 — read-only health check before touching anything
+
+Run the health check defined in `laravel/scripts/ai-maintenance-prompt.md` verbatim — it is a fixed, read-only checklist (hook install state, `.merge-protect` coverage, glob pathspec limits, `safe-merge.sh`/`restore-protected.sh` logic, `safe-pull.sh` config scan, doc consistency).
+
+Rules:
+- Read-only. Do not modify `.merge-protect`, hooks, or any script during this sub-stage, even if you spot something to fix.
+- Produce the report in the exact structured format specified in that file.
+- **Test gate**: hooks must be installed and match `.githooks/*` (item 1 of the checklist), and `.merge-protect` must have no zombie entries pointing at files that no longer exist. If either fails, stop and fix/report before proceeding — pulling with a broken/stale protection list risks silently deleting dev-only files.
+- Present the report, then **stop and wait for explicit go-ahead** before starting 1b.
+
+### 1b. 執行 — run the protected merge
 
 ```sh
 cd laravel
@@ -21,20 +33,29 @@ This auto-protects everything listed in `laravel/.merge-protect` (dev-only sandb
 
 Full mechanics: `laravel/scripts/README.md` section A.
 
-Report to the user what `safe-merge.sh` printed (protected files restored, remaining conflicts and how you resolved them), then **stop and wait for explicit go-ahead** before starting Stage 2.
+Report what `safe-merge.sh` printed (protected files restored, remaining conflicts and how you resolved them), then proceed directly to 1c — the merge is not considered done until 1c's test passes.
 
-## Stage 2 — Read-only maintenance health check, then stop and wait
+### 1c. 測試 — verify no protected/dev-only file was broken by the pull
 
-Run the health check defined in `laravel/scripts/ai-maintenance-prompt.md` verbatim — it is a fixed, read-only checklist (hook install state, `.merge-protect` coverage, glob pathspec limits, `safe-merge.sh`/`restore-protected.sh` logic, `safe-pull.sh` config scan, doc consistency).
+After the merge commit lands, confirm nothing in `.merge-protect` was silently lost or altered:
 
-Rules:
-- Read-only. Do not modify `.merge-protect`, hooks, or any script during this stage, even if you spot something to fix.
-- Produce the report in the exact structured format specified in that file.
-- **Stop after presenting the report.** Wait for the user's explicit reply on which suggestions (if any) to act on. Once those follow-ups are settled, that only resolves Stage 2 — still wait for a separate explicit go-ahead before starting Stage 3.
+```sh
+cd laravel
+git status                                  # must be clean, no stray unmerged/missing paths
+while read -r path; do [ -e "$path" ] || echo "MISSING: $path"; done < .merge-protect
+git diff HEAD~1 -- $(cat .merge-protect) 2>/dev/null   # protected files should show no unexpected diff from the pull
+docker compose config >/dev/null && echo "compose config OK"   # docker/env files still parse
+```
 
-## Stage 3 — Safe merge/deploy checklist (only after explicit go-ahead)
+Also spot-check that the sandbox still boots cleanly (`docker compose up -d` if not already running, then `docker compose ps`) so a bad merge doesn't surface only at container start.
 
-Once the user explicitly tells you to proceed to Stage 3, walk `DEPLOY-SAFETY-HANDBOOK.md` 第五節「安全合併／部署檢查清單」item by item, in order:
+**Test gate**: if anything under `.merge-protect` is missing, unexpectedly diffed, or the sandbox fails to start, stop — do not proceed. Use `./scripts/restore-protected.sh` to recover, or `git status`/`git log` to investigate; never `git reset --hard`/`push --force` to paper over it without the user's explicit sign-off.
+
+Report the verification result, then **stop and wait for explicit go-ahead** before starting Stage 2. `feature/docker-setup` and its sandbox are the only things touched in Stage 1 — nothing here reaches `main` or production.
+
+## Stage 2 — Safe merge/deploy checklist (only after explicit go-ahead)
+
+Once the user explicitly tells you to proceed to Stage 2, walk `DEPLOY-SAFETY-HANDBOOK.md` 第五節「安全合併／部署檢查清單」item by item, in order. Each of its four 階段 is itself a test gate — do not move to the next 階段 until the current one's checks pass:
 
 1. **階段一**（合併前，清乾淨危險項目）— confirm dangerous commands are guarded or in `.merge-protect`; confirm `.env.docker`/test secrets are gitignored.
 2. **階段二**（跟正式環境核對）— check prod `git status` is clean, confirm any `env()` keys are covered, flag nginx/permission/PHP-extension changes for manual review.
@@ -45,5 +66,6 @@ For each checklist item: state what you checked/did and the result. Anything req
 
 ## Notes
 
-- Stage 1 only ever touches `feature/docker-setup`. Stage 3 is the only stage that touches `main` or production, and only via cherry-pick / `safe-pull.sh`, never a raw `git merge`/`git push --force`/`reset --hard`.
-- If any stage's script reports a real conflict or failure, stop and surface it — don't work around it by bypassing hooks (`--no-verify`) or force operations.
+- Stage 1 (1a/1b/1c) only ever touches `feature/docker-setup` and its sandbox — nothing there reaches `main` or production. Stage 2 is the only stage that touches `main` or production, and only via cherry-pick / `safe-pull.sh`, never a raw `git merge`/`git push --force`/`reset --hard`.
+- If any sub-stage's script or test reports a real conflict, failure, or missing/broken protected file, stop and surface it — don't work around it by bypassing hooks (`--no-verify`) or force operations.
+- The isolation goal throughout: files that must never leave `feature/docker-setup` (sandbox-only tools, `.env.docker`) and files that must never enter it unverified (a bad pull from `origin/main`) both get caught by a test before the next stage starts, not after.
