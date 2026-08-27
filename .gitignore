@@ -6,6 +6,9 @@
 # 本機專屬密碼設定，複製 .env.example 自己建立
 .env
 
+# npm 依賴，不追蹤
+node_modules/
+
 # 個人化開發設定，不是團隊標準流程
 WSL-NATIVE-DEV.md
 
