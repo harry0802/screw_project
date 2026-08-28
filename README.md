@@ -17,7 +17,7 @@ docker-test/
 
 ```bash
 # 0. 先拿這個 scaffold repo 本身（docker-compose.yml / nginx / 文件）
-git clone http://192.168.1.14:3000/<你的帳號>/docker-test.git
+git clone https://github.com/harry0802/screw_project.git docker-test
 cd docker-test
 
 # 1. 三個應用程式各自獨立 clone 進對應資料夾
