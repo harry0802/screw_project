@@ -104,6 +104,17 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 
 ### 階段三：實際合併
 
+- [ ] **先判斷哪些 commit 真的還沒進 main，一律用內容 diff，不能只看 commit log**：
+      `git log origin/main..feature/docker-setup` 列出的「領先 main 的 commit」不能直接當
+      cherry-pick 清單——這個專案是重複 cherry-pick 的工作模式，同一個邏輯改動被 pick 到
+      main 後會產生全新的 commit hash（cherry-pick 是重放 diff、不是搬移原 commit），所以
+      `feature/docker-setup` 上的原始 commit 永遠不會從這個列表消失，就算內容早就進了
+      main 也一樣。正確做法：對每個候選 commit 改到的檔案，逐一跑
+      `git diff origin/main feature/docker-setup -- <file>`，只有真的有內容差異、且該檔案
+      不在 `laravel/.merge-protect` 清單裡的，才是還沒進 main 的候選；差異是空的（no
+      output）代表這個檔案的內容早就靠別的 commit 進過 main 了，不用重複 pick。
+      （2026-08-28 實際發生過：光看 commit log 誤判出 10 個候選，內容 diff 後發現有
+      8 個其實已經進 main。）
 - [ ] Docker 環境完整測過一輪要合併的功能
 - [ ] 開 PR / 找人 code review（即使沒有自動測試，至少人工看過 diff）
 - [ ] Merge 進 main（用 `git cherry-pick`，不是整支 branch merge——見本節開頭說明）
