@@ -29,7 +29,10 @@ async function fetchOpenIssues(): Promise<GithubIssue[]> {
       Accept: "application/vnd.github+json",
     },
   });
-  if (!res.ok) throw new Error(`${process.env.GITHUB_ISSUES_REPO}: ${res.status} ${res.statusText}`);
+  if (!res.ok)
+    throw new Error(
+      `${process.env.GITHUB_ISSUES_REPO}: ${res.status} ${res.statusText}`,
+    );
   const issues: GithubIssue[] = await res.json();
   // GitHub's issues endpoint also returns pull requests — filter those out.
   return issues.filter((issue) => !("pull_request" in issue));
@@ -41,7 +44,9 @@ function contextLabel(issue: GithubIssue): string {
 }
 
 function runSandcastle(target: string): void {
-  const args = target ? [".sandcastle/main.mts", target] : [".sandcastle/main.mts"];
+  const args = target
+    ? [".sandcastle/main.mts", target]
+    : [".sandcastle/main.mts"];
   const child = spawn("npx", ["tsx", ...args], { stdio: "inherit" });
   child.on("exit", (code) => process.exit(code ?? 0));
 }

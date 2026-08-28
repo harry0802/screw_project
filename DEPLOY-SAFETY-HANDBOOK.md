@@ -218,6 +218,24 @@ docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 - `mes` 開發伺服器：`http://<host>:5174`
 - 這組不經過 edge-nginx，直接對外開 port，改代碼會即時反映在瀏覽器上
 
+### 不透過 docker、直接在主機跑 `npm run dev`：換環境／換機器記得改 IP
+
+`work/vite.config.js`、`mes/vite.config.js` 的 dev server host 跟 API proxy target 預設值是寫死的 IP（`192.168.1.8`），只在直接在主機跑 `npm run dev`（不透過 docker `--profile dev`）時才會用到——docker 那組因為帶 `VITE_DOCKER=1` 會自動切到 `--host 0.0.0.0`，不受影響。
+
+**換機器或這台機器的區網 IP 變了，兩件事都要做**，只做一半（例如只補了 `work` 沒補 `mes`）會變成其中一個前端連不上：
+
+1. 在 `work/.env.local`、`mes/.env.local`（兩邊都要，`.env.local` 已 gitignore 不進版控）設：
+   ```
+   VITE_DEV_HOST=<這台機器目前的區網 IP>
+   ```
+2. 如果後端（`laravel-app`）也是跑在同一台機器上、IP 也跟著變了，兩邊 `.env.local` 還要多加：
+   ```
+   VITE_API_PROXY_TARGET=http://<後端所在機器目前的 IP>:8080
+   ```
+   後端如果是固定在另一台機器（IP 沒變），這行可以不用補。
+
+查目前機器 IP：`hostname -I`。
+
 ---
 
 ## 十、基本指令速查

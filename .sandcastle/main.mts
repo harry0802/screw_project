@@ -11,11 +11,11 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 const targetIssue = process.argv[2] ?? "";
 
 await run({
-  agent: claudeCode("claude-opus-4-8"),
+  agent: claudeCode("claude-sonnet-5", { effort: "medium" }),
   sandbox: docker(),
   promptFile: "./.sandcastle/prompt.md",
   promptArgs: {
     TARGET_ISSUE: targetIssue,
   },
-  maxIterations: 10,
+  maxIterations: 3,
 });

@@ -9,6 +9,9 @@
 # npm 依賴，不追蹤
 node_modules/
 
+# 意外跑到專案目錄下的 pnpm store 快取，不追蹤
+.pnpm-store/
+
 # 個人化開發設定，不是團隊標準流程
 WSL-NATIVE-DEV.md
 

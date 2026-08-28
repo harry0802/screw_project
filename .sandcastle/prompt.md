@@ -4,7 +4,7 @@ Issues live in a single GitHub repo: `$GITHUB_ISSUES_REPO`. This repo tracks wor
 
 Here are the open issues:
 !`gh issue list --repo "$GITHUB_ISSUES_REPO" --state open --json number,title,body,comments,labels`
-If all tasks are complete, output <promise>NO MORE TASKS</promise>.
+If all tasks are complete, output <promise>COMPLETE</promise> (this is sandcastle's completion signal — using different wording here will not stop the loop).
 
 To view a single issue: `gh issue view <number> --repo "$GITHUB_ISSUES_REPO"`
 To close an issue: `gh issue close <number> --repo "$GITHUB_ISSUES_REPO"`

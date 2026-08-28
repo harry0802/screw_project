@@ -39,6 +39,7 @@ docker compose up
 ```
 
 完成後：
+
 - `http://<host>:8081/api/...` — 後端 API（`webapp` 走本機 Oracle Free 沙盒，`tiptop` 等走正式環境唯讀查詢）
 - `http://<host>:8081/work/`、`/mes/` — 前端（build 後的靜態版本，用來驗證整合，不支援 HMR）
 
@@ -47,16 +48,17 @@ docker compose up
 ```bash
 docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 ```
-- `work` 開發伺服器：`http://<host>:5173`
+
+- `work` 開發伺服器：`http://<host>:5183`（5173 被佔用，改用 5183，詳見 `docker-compose.yml`／`work/vite.config.js`）
 - `mes` 開發伺服器：`http://<host>:5174`
 - 這組不經過 edge-nginx，直接對外開 port，改代碼會即時反映在瀏覽器上
 
 ## DB 連線策略
 
-| 連線 | 怎麼處理 | 為什麼 |
-|---|---|---|
-| `webapp` | 本機 `docker-webapp-db` 容器（Oracle Free），完全獨立的沙盒 | 程式碼證實有真實寫入（`works`/`tasks` 等 20+ 張表），不能連正式環境 |
-| `tiptop`／`tiptop_test`／`hr`／`wip`／`conmas`／`old_erp` | 沿用正式環境現有帳密 | 程式碼證實這些連線的 controller 完全沒有寫入路徑（`store`/`update`/`destroy` 都是空殼），唯讀使用安全 |
+| 連線                                                      | 怎麼處理                                                    | 為什麼                                                                                                |
+| --------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `webapp`                                                  | 本機 `docker-webapp-db` 容器（Oracle Free），完全獨立的沙盒 | 程式碼證實有真實寫入（`works`/`tasks` 等 20+ 張表），不能連正式環境                                   |
+| `tiptop`／`tiptop_test`／`hr`／`wip`／`conmas`／`old_erp` | 沿用正式環境現有帳密                                        | 程式碼證實這些連線的 controller 完全沒有寫入路徑（`store`/`update`/`destroy` 都是空殼），唯讀使用安全 |
 
 `docker-webapp-db` 的 schema 由 `laravel/database/migrations/2026_01_01_*.php`（19 個檔案）自動建立，容器啟動時的 entrypoint 會自動執行 `php artisan migrate --database=webapp`。
 
@@ -75,6 +77,7 @@ docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 ```
 
 **merge 前務必確認以下事項**：
+
 1. `.env.docker` 不會被 commit（已被 `.gitignore` 擋著）
 2. **不要**在正式環境執行 `php artisan migrate --database=webapp`——正式的 `webapp` schema 早就存在，migration 檔案只給本機沙盒用（`AppServiceProvider` 有防呆會擋下，但不要靠它，該做的核對還是要做）
 3. 如果這次改動包含 `config/database.php` 的 `env()` 參數化，**正式環境的 `.env`（不是 `.env.docker`）要跟著補上對應變數**，而且要填正式帳密，不是本機測試值。`host`/`port`/`service_name` 這幾個非機密欄位現在有 fallback 預設值頂著，漏補不會斷線；但帳號密碼沒有 fallback，漏補一樣會直接連不上——**這正是這批 docker 化改動曾經真實發生過的一次事故**，詳細經過跟安全遷移流程見 `DEPLOY-SAFETY-HANDBOOK.md` 第十四節
@@ -88,39 +91,50 @@ docker compose --profile dev up work-dev mes-dev laravel-app docker-webapp-db
 ## 緊急應變方案
 
 ### 第一層：立即停掉所有容器（最快、最簡單）
+
 ```bash
 cd ~/docker-test
 docker compose down
 ```
+
 幾秒內停掉並移除 `docker-webapp-db`/`laravel-app`/`edge-nginx`/`work-dev`/`mes-dev` 與對應的 Docker network，不影響 GlitchTip 或主機上其他既有服務。
 
 ### 第二層：懷疑網段衝突（連不到內網其他機器）
+
 ```bash
 ping -c 3 192.168.1.181   # 或任何平常連得到的內網機器
 ```
+
 連不到就先 `docker compose down`，恢復正常代表確實是這個環境造成的，下次啟動前要重新檢查 `docker-compose.yml` 裡的 subnet 設定。
 
 ### 第三層：懷疑主機資源被吃光（變慢）
+
 ```bash
 docker stats --no-stream   # 看哪個容器吃最多 CPU/記憶體（通常是 docker-webapp-db）
 ```
+
 確認後直接 `docker compose down` 全部停掉最快，不用一個一個關。
 
 ### 第四層：確認正式環境本身有沒有事（跟 Docker 完全獨立的檢查）
+
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
 curl -s -o /dev/null -w "%{http_code}\n" https://app.homnreen.com.tw/
 ```
+
 兩者都回 `200` 就是正常，這步跟 Docker 環境有沒有在跑無關，純粹是心理確認用。
 
 ### 第五層：不小心把有問題的東西 merge 進 main
+
 ```bash
 git revert <merge-commit-hash>
 git push
 ```
+
 **重點**：push/merge 不會自動觸發正式環境部署，只要沒有人手動去 `/usr/share/nginx/laravel` 執行 `git pull`，正式環境不會吃到有問題的版本。若已經有人 pull 過，才需要在正式目錄上也 `git pull`（拉到 revert 後的版本）或 `git reset --hard <上一個好的 commit>`。
 
 ### 記憶口訣
+
 ```
 容器出事    → docker compose down（秒解）
 懷疑正式環境 → curl 測 8080，跟 Docker 無關，測了就知道
