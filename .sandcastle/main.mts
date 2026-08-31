@@ -7,8 +7,12 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 //
 // Pin a single issue instead of letting the agent pick by priority:
 //   npx tsx .sandcastle/main.mts 12
+//
+// Override the iteration cap (default 3):
+//   npx tsx .sandcastle/main.mts 12 5
 
 const targetIssue = process.argv[2] ?? "";
+const maxIterations = Number(process.argv[3]) || 3;
 
 await run({
   agent: claudeCode("claude-sonnet-5", { effort: "medium" }),
@@ -17,5 +21,5 @@ await run({
   promptArgs: {
     TARGET_ISSUE: targetIssue,
   },
-  maxIterations: 3,
+  maxIterations,
 });
