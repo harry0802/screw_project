@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<title>【原型・用完即丟】一週一張表＋異常出勤同表呈現</title>
+<style>
+  :root {
+    --accent: #2f6fed;
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --border: #dfe3e8;
+    --text: #1c2733;
+    --muted: #6b7684;
+    --danger: #d1453b;
+    --danger-bg: #fdecea;
+    --ok-bg: #eaf7ee;
+    --ok: #1e8e3e;
+    --warn-bg: #fff6e0;
+    --warn: #9a6b00;
+    --leave-bg: #fdecea;
+    --leave: #d1453b;
+    --hometown-bg: #eef2fb;
+    --hometown: #2f6fed;
+    --support-bg: #fff6e0;
+    --support: #9a6b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+  .question {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 16px 18px;
+    font-size: 14px;
+    margin-bottom: 28px;
+  }
+  .question b { color: var(--accent); }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .step-no {
+    background: var(--accent); color: #fff; width: 22px; height: 22px;
+    border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 13px; }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .scenario-desc { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
+  button {
+    font-family: inherit; font-size: 13px; padding: 8px 14px; border-radius: 7px;
+    border: 1px solid var(--border); background: #fff; cursor: pointer; color: var(--text);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { opacity: 0.9; color: #fff; }
+  button.ghost { background: transparent; }
+  button.small { padding: 4px 9px; font-size: 12px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+  .week-label { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .week-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .week-table th, .week-table td {
+    border: 1px solid var(--border); padding: 8px 10px; font-size: 13px; vertical-align: top;
+  }
+  .week-table th { background: #f0f2f5; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+  .week-table th.zone-col, .week-table td.zone-col { width: 110px; background: #fafbfc; font-weight: 600; color: var(--text); }
+  .cell-content { min-height: 40px; }
+  .cell-person { font-weight: 600; }
+  .cell-shift { color: var(--muted); font-size: 12px; }
+  .cell-empty { color: #b8c0c9; font-size: 12px; font-style: italic; }
+  .cell-edit-btn { margin-top: 4px; }
+  .add-zone-row { margin-top: 10px; }
+
+  .exceptions-section {
+    margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--border);
+  }
+  .exceptions-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .exception-row {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; font-size: 13.5px;
+  }
+  .exception-row.leave { background: var(--leave-bg); color: var(--leave); }
+  .exception-row.hometown { background: var(--hometown-bg); color: var(--hometown); }
+  .exception-row.support { background: var(--support-bg); color: var(--support); }
+  .exception-badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.08); font-weight: 600;
+  }
+  .exceptions-empty { color: var(--muted); font-size: 13px; font-style: italic; padding: 10px 12px; }
+
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+  .config-note { font-size: 12.5px; color: var(--muted); margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>一週一張表＋異常出勤同表呈現——邏輯原型</h1>
+  <p class="subtitle">用完即丟的原型，不是正式功能，僅用於驗證一個結構問題。</p>
+
+  <div class="question">
+    <b>這個原型要回答的問題：</b>
+    現場排班的實際單位是<b>「一週一張表」</b>（現場本來就是一週建一個 Excel），不是逐日畫面、也不是「一次批次填五天」——
+    整張表本來就橫跨這週的工作天（欄位＝星期），複製到下週是使用者<b>自己主動選擇</b>要不要把這週的表貼過去當下週的起點，再微調。
+    另外，請假／返鄉這類「異常出勤」<b>不能是獨立彈窗或頁籤</b>（推翻 PRD 4.6 原規劃），必須跟正常排班在<b>同一張表格</b>裡，
+    放在<b>表格最下面</b>、用<b>顏色標記</b>跟正常班表區分，而且這個區塊要<b>預設就存在</b>（沒有資料時顯示空狀態，不是整塊隱藏）。
+    <br/><br/>
+    這個原型把這三件事（週表格、複製到下週、異常出勤同表呈現＋空狀態）用假資料串起來，讓你看這個結構順不順、有沒有哪裡卡住。
+  </div>
+
+  <section>
+    <h2><span class="step-no">1</span> 情境導覽</h2>
+    <div class="panel">
+      <div class="tabs" id="scenario-tabs"></div>
+      <div class="scenario-desc" id="scenario-desc"></div>
+      <div id="scenario-body"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step-no">2</span> 自由操作</h2>
+    <div class="panel">
+      <div class="btn-row">
+        <button class="ghost" onclick="actionNewEmptyWeek()">① 開一張全新空白週表</button>
+        <button class="primary" onclick="actionCopyFromPreviousWeek()">② 複製上週的表（使用者主動點）</button>
+        <button class="ghost" onclick="actionAddZoneRow()">③ 新增一個 Zone 列</button>
+        <button class="ghost" onclick="actionAddException()">④ 新增一筆異常出勤</button>
+      </div>
+      <div id="free-week-view"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // ============================================================
+  // 純邏輯模組——不碰 DOM，未來對應 composable（如 useWeeklySchedule.ts）
+  // ============================================================
+  const WeeklyScheduleLogic = (function () {
+    const WEEKDAYS = ["一", "二", "三", "四", "五"]; // 現場實務為週一~週五
+
+    function createEmptyWeek(weekLabel) {
+      return { weekLabel, rows: [], exceptions: [] };
+    }
+
+    function addZoneRow(week, zoneName) {
+      const cells = {};
+      WEEKDAYS.forEach((d) => { cells[d] = null; });
+      week.rows.push({ zoneName, cells });
+    }
+
+    function setCell(week, rowIndex, weekday, person, shiftLabel) {
+      week.rows[rowIndex].cells[weekday] = { person, shiftLabel };
+    }
+
+    // ✅ 明確使用者主動觸發，不是自動排程——對應 PRD 4.8「使用者選擇要不要匯入」
+    function copyFromPreviousWeek(previousWeek, newWeekLabel) {
+      const copied = createEmptyWeek(newWeekLabel);
+      copied.rows = previousWeek.rows.map((row) => {
+        const clonedCells = {};
+        Object.keys(row.cells).forEach((d) => {
+          clonedCells[d] = row.cells[d] ? { ...row.cells[d] } : null;
+        });
+        return { zoneName: row.zoneName, cells: clonedCells };
+      });
+      // 異常出勤刻意不跟著複製——請假/返鄉是特定日期的事件，不該因為複製表格就跟著搬到下週
+      copied.exceptions = [];
+      return copied;
+    }
+
+    const EXCEPTION_TYPE_STYLE = {
+      請假: "leave",
+      返鄉: "hometown",
+      跨課支援: "support",
+    };
+
+    function addException(week, { person, type, dateRange }) {
+      week.exceptions.push({ person, type, dateRange, styleClass: EXCEPTION_TYPE_STYLE[type] || "leave" });
+    }
+
+    return { WEEKDAYS, createEmptyWeek, addZoneRow, setCell, copyFromPreviousWeek, addException };
+  })();
+
+  // ============================================================
+  // 頁面殼層
+  // ============================================================
+  function renderWeekTable(week, containerEl) {
+    const weekdayHeaders = WeeklyScheduleLogic.WEEKDAYS.map((d) => `<th>週${d}</th>`).join("");
+    const rows = week.rows.map((row, rowIdx) => {
+      const cells = WeeklyScheduleLogic.WEEKDAYS.map((d) => {
+        const cell = row.cells[d];
+        if (!cell) {
+          return `<td><span class="cell-empty">未排班</span></td>`;
+        }
+        return `<td>
+          <div class="cell-content">
+            <div class="cell-person">${cell.person}</div>
+            <div class="cell-shift">${cell.shiftLabel}</div>
+          </div>
+        </td>`;
+      }).join("");
+      return `<tr><td class="zone-col">${row.zoneName}</td>${cells}</tr>`;
+    }).join("");
+
+    const exceptionsHtml = week.exceptions.length === 0
+      ? `<div class="exceptions-empty">目前無異常出勤</div>`
+      : week.exceptions.map((e) =>
+          `<div class="exception-row ${e.styleClass}">
+            <span class="exception-badge">${e.type}</span>
+            <span>${e.person}</span>
+            <span style="color:var(--muted);font-size:12px;">${e.dateRange}</span>
+          </div>`
+        ).join("");
+
+    containerEl.innerHTML = `
+      <div class="week-label">${week.weekLabel}</div>
+      <table class="week-table">
+        <thead><tr><th class="zone-col">Zone</th>${weekdayHeaders}</tr></thead>
+        <tbody>${rows.length ? rows : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">尚無 Zone 列，點下方「新增 Zone 列」</td></tr>`}</tbody>
+      </table>
+      <div class="exceptions-section">
+        <div class="exceptions-title">異常出勤（請假／返鄉／跨課支援）——固定在表格最下面，預設顯示空狀態</div>
+        ${exceptionsHtml}
+      </div>
+    `;
+  }
+
+  // ---- 情境導覽 ----
+  const SCENARIOS = [
+    {
+      key: "empty",
+      title: "① 全新空白週表",
+      desc: "剛開一張新的週表，還沒排任何人，異常出勤區塊「一開始就在」，只是顯示空狀態文字，不是整塊消失。",
+      build: () => {
+        const w = WeeklyScheduleLogic.createEmptyWeek("2026年第37週（9/7~9/11）");
+        WeeklyScheduleLogic.addZoneRow(w, "夾尾區");
+        WeeklyScheduleLogic.addZoneRow(w, "割尾區");
+        return w;
+      },
+    },
+    {
+      key: "copied",
+      title: "② 複製上週的表",
+      desc: "上週的表已經排滿，這週使用者主動點「複製上週的表」，整張表（Zone×星期）原封不動貼過來，異常出勤不會跟著複製（因為請假是特定日期的事，不該自動延續到下週）。",
+      build: () => {
+        const prev = WeeklyScheduleLogic.createEmptyWeek("2026年第36週（8/31~9/4）");
+        WeeklyScheduleLogic.addZoneRow(prev, "夾尾區");
+        WeeklyScheduleLogic.addZoneRow(prev, "割尾區");
+        WeeklyScheduleLogic.WEEKDAYS.forEach((d) => {
+          WeeklyScheduleLogic.setCell(prev, 0, d, "林榮吉", "日班 07:30~16:00");
+          WeeklyScheduleLogic.setCell(prev, 1, d, "阮庭勝", "日班 08:00~17:00");
+        });
+        WeeklyScheduleLogic.addException(prev, { person: "潘建民", type: "請假", dateRange: "9/2~9/3" });
+        const copied = WeeklyScheduleLogic.copyFromPreviousWeek(prev, "2026年第37週（9/7~9/11）— 複製自上週");
+        return copied;
+      },
+    },
+    {
+      key: "with-exceptions",
+      title: "③ 手動新增請假／返鄉",
+      desc: "這週原本沒有異常出勤，使用者手動新增兩筆（請假、返鄉），底部區塊立刻出現顏色標記列，跟上面正常排班的儲存格明顯區分，但仍在同一張表格內，不用切換頁籤或開彈窗。",
+      build: () => {
+        const w = WeeklyScheduleLogic.createEmptyWeek("2026年第37週（9/7~9/11）");
+        WeeklyScheduleLogic.addZoneRow(w, "夾尾區");
+        WeeklyScheduleLogic.setCell(w, 0, "一", "林榮吉", "日班 07:30~16:00");
+        WeeklyScheduleLogic.setCell(w, 0, "二", "林榮吉", "日班 07:30~16:00");
+        WeeklyScheduleLogic.addException(w, { person: "潘建民", type: "請假", dateRange: "9/8~9/9" });
+        WeeklyScheduleLogic.addException(w, { person: "卡羅", type: "返鄉", dateRange: "9/10~9/18" });
+        WeeklyScheduleLogic.addException(w, { person: "阮庭勝", type: "跨課支援", dateRange: "9/11（支援打頭課）" });
+        return w;
+      },
+    },
+  ];
+
+  let activeScenario = SCENARIOS[0].key;
+
+  function renderScenarioTabs() {
+    document.getElementById("scenario-tabs").innerHTML = SCENARIOS.map(
+      (s) => `<button class="tab ${s.key === activeScenario ? "active" : ""}" onclick="selectScenario('${s.key}')">${s.title}</button>`
+    ).join("");
+  }
+
+  function renderScenarioBody() {
+    const scenario = SCENARIOS.find((s) => s.key === activeScenario);
+    document.getElementById("scenario-desc").textContent = scenario.desc;
+    const week = scenario.build();
+    renderWeekTable(week, document.getElementById("scenario-body"));
+  }
+
+  function selectScenario(key) {
+    activeScenario = key;
+    renderScenarioTabs();
+    renderScenarioBody();
+  }
+
+  // ---- 自由操作 ----
+  let freeWeek = WeeklyScheduleLogic.createEmptyWeek("本週（自由操作）");
+  let previousFreeWeek = null;
+  let zoneCounter = 0;
+
+  function renderFreeWeek() {
+    renderWeekTable(freeWeek, document.getElementById("free-week-view"));
+  }
+
+  function actionNewEmptyWeek() {
+    previousFreeWeek = freeWeek;
+    freeWeek = WeeklyScheduleLogic.createEmptyWeek("本週（自由操作，新的一週）");
+    renderFreeWeek();
+  }
+
+  function actionCopyFromPreviousWeek() {
+    if (!previousFreeWeek || previousFreeWeek.rows.length === 0) {
+      alert("目前沒有「上一週」的資料可以複製——先在情境②看範例，或自己新增幾個 Zone 列/填幾格再按「① 開一張全新空白週表」，這樣才有東西可以複製。");
+      return;
+    }
+    freeWeek = WeeklyScheduleLogic.copyFromPreviousWeek(previousFreeWeek, "本週（自由操作，複製自上週）");
+    renderFreeWeek();
+  }
+
+  function actionAddZoneRow() {
+    zoneCounter += 1;
+    WeeklyScheduleLogic.addZoneRow(freeWeek, `Zone ${zoneCounter}`);
+    // demo 填一格，方便馬上看到效果
+    WeeklyScheduleLogic.setCell(freeWeek, freeWeek.rows.length - 1, "一", "示範人員", "日班 08:00~17:00");
+    renderFreeWeek();
+  }
+
+  function actionAddException() {
+    const types = ["請假", "返鄉", "跨課支援"];
+    const type = types[freeWeek.exceptions.length % types.length];
+    WeeklyScheduleLogic.addException(freeWeek, { person: `示範人員${freeWeek.exceptions.length + 1}`, type, dateRange: "9/8~9/9" });
+    renderFreeWeek();
+  }
+
+  renderScenarioTabs();
+  renderScenarioBody();
+  renderFreeWeek();
+</script>
+</body>
+</html>
