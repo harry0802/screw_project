@@ -78,11 +78,20 @@
   .cell-content { min-height: 40px; }
   .editable-cell { cursor: pointer; transition: background-color 0.1s; }
   .editable-cell:hover { background-color: #eef2fb; }
+  .editable-cell.editing { cursor: default; background-color: #fff; }
   .cell-person { font-weight: 600; }
   .cell-shift { color: var(--muted); font-size: 12px; }
   .cell-empty { color: #b8c0c9; font-size: 12px; font-style: italic; }
-  .cell-edit-btn { margin-top: 4px; }
-  .add-zone-row { margin-top: 10px; }
+
+  .cell-edit-form { display: flex; flex-direction: column; gap: 4px; }
+  .cell-edit-form input, .exception-row.editing input, .exception-row.editing select {
+    width: 100%; font-family: inherit; font-size: 12.5px; padding: 4px 6px;
+    border: 1px solid var(--accent); border-radius: 5px;
+  }
+  .cell-edit-actions { display: flex; gap: 4px; }
+  .zone-col input { width: 90px; font-size: 12.5px; padding: 3px 5px; border: 1px solid var(--accent); border-radius: 5px; margin-bottom: 3px; }
+  .exception-row.editing { flex-wrap: wrap; background: #fff; border: 1px dashed var(--accent); }
+  .exception-row.editing input, .exception-row.editing select { width: auto; flex: 1; min-width: 80px; }
 
   .exceptions-section {
     margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--border);
@@ -186,63 +195,138 @@
       week.exceptions.push({ person, type, dateRange, styleClass: EXCEPTION_TYPE_STYLE[type] || "leave" });
     }
 
-    return { WEEKDAYS, createEmptyWeek, addZoneRow, setCell, copyFromPreviousWeek, addException };
+    return { WEEKDAYS, EXCEPTION_TYPE_STYLE, createEmptyWeek, addZoneRow, setCell, copyFromPreviousWeek, addException };
   })();
 
   // ============================================================
-  // 頁面殼層——每個表格都可直接點擊編輯，驗證「表單欄位永遠可自由填寫/修改」原則
+  // 頁面殼層——所有編輯都在表格「原地」發生（inline），不彈出瀏覽器 prompt/彈窗
+  // 驗證「表單欄位永遠可自由填寫/修改」原則（同PRD 4.2「預填不等於鎖定」）
   // ============================================================
-  const WEEK_REGISTRY = {}; // contextKey -> { week, containerEl }
+  const WEEK_REGISTRY = {}; // contextKey -> { week, containerEl, editing }
+
+  function escapeHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
 
   function renderWeekTable(week, containerEl, contextKey) {
-    WEEK_REGISTRY[contextKey] = { week, containerEl };
+    let entry = WEEK_REGISTRY[contextKey];
+    if (!entry || entry.week !== week) {
+      entry = { week, containerEl, editing: null };
+    } else {
+      entry.containerEl = containerEl;
+    }
+    WEEK_REGISTRY[contextKey] = entry;
+    const editing = entry.editing;
 
     const weekdayHeaders = WeeklyScheduleLogic.WEEKDAYS.map((d) => `<th>週${d}</th>`).join("");
+
     const rows = week.rows.map((row, rowIdx) => {
-      const cells = WeeklyScheduleLogic.WEEKDAYS.map((d) => {
+      const zoneCellHtml = (editing && editing.type === "zone" && editing.rowIdx === rowIdx)
+        ? `<input type="text" id="zone-input-${contextKey}" value="${escapeHtml(row.zoneName)}"
+             onkeydown="handleZoneKey(event,'${contextKey}',${rowIdx})" />
+           <div class="cell-edit-actions">
+             <button class="small primary" onclick="commitZoneEdit('${contextKey}', ${rowIdx})">✓</button>
+             <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+           </div>`
+        : `<span onclick="enterZoneEdit('${contextKey}', ${rowIdx})" style="cursor:pointer;">${escapeHtml(row.zoneName)}</span>
+           <button class="small ghost" onclick="removeZoneRow('${contextKey}', ${rowIdx})" title="刪除這個 Zone 列">🗑</button>`;
+
+      const cells = WeeklyScheduleLogic.WEEKDAYS.map((d, dayIdx) => {
         const cell = row.cells[d];
+        const isEditingThis = editing && editing.type === "cell" && editing.rowIdx === rowIdx && editing.dayIdx === dayIdx;
+        if (isEditingThis) {
+          return `<td class="editable-cell editing">
+            <div class="cell-edit-form">
+              <input type="text" id="person-input-${contextKey}" placeholder="人員" value="${escapeHtml(cell ? cell.person : "")}" />
+              <input type="text" id="shift-input-${contextKey}" placeholder="班別" value="${escapeHtml(cell ? cell.shiftLabel : "")}"
+                onkeydown="handleCellKey(event,'${contextKey}',${rowIdx},${dayIdx})" />
+              <div class="cell-edit-actions">
+                <button class="small primary" onclick="commitCellEdit('${contextKey}', ${rowIdx}, ${dayIdx})">✓</button>
+                <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+              </div>
+            </div>
+          </td>`;
+        }
         const inner = cell
-          ? `<div class="cell-content"><div class="cell-person">${cell.person}</div><div class="cell-shift">${cell.shiftLabel}</div></div>`
+          ? `<div class="cell-content"><div class="cell-person">${escapeHtml(cell.person)}</div><div class="cell-shift">${escapeHtml(cell.shiftLabel)}</div></div>`
           : `<div class="cell-content"><span class="cell-empty">未排班（點擊填入）</span></div>`;
-        return `<td class="editable-cell" onclick="cellClick('${contextKey}', ${rowIdx}, '${d}')">${inner}</td>`;
+        return `<td class="editable-cell" onclick="enterCellEdit('${contextKey}', ${rowIdx}, ${dayIdx})">${inner}</td>`;
       }).join("");
-      return `<tr>
-        <td class="zone-col">
-          <span onclick="renameZone('${contextKey}', ${rowIdx})" style="cursor:pointer;">${row.zoneName}</span>
-          <button class="small ghost" onclick="removeZoneRow('${contextKey}', ${rowIdx})" title="刪除這個 Zone 列">✕</button>
-        </td>
-        ${cells}
-      </tr>`;
+
+      return `<tr><td class="zone-col">${zoneCellHtml}</td>${cells}</tr>`;
     }).join("");
 
-    const exceptionsHtml = week.exceptions.length === 0
+    const newZoneRowHtml = (editing && editing.type === "newZone")
+      ? `<tr>
+          <td class="zone-col">
+            <input type="text" id="new-zone-input-${contextKey}" placeholder="Zone 名稱" onkeydown="handleNewZoneKey(event,'${contextKey}')" />
+            <div class="cell-edit-actions">
+              <button class="small primary" onclick="commitNewZone('${contextKey}')">✓</button>
+              <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+            </div>
+          </td>
+          <td colspan="5" style="color:var(--muted);font-size:12px;">新增後即可逐格點擊填班</td>
+        </tr>`
+      : "";
+
+    const exceptionRowsHtml = week.exceptions.map((e, idx) => {
+      const isEditingThis = editing && editing.type === "exception" && editing.idx === idx;
+      if (isEditingThis) {
+        return `<div class="exception-row editing">
+          <input type="text" id="exc-person-${contextKey}" placeholder="人員" value="${escapeHtml(e.person)}" />
+          <select id="exc-type-${contextKey}">
+            ${Object.keys(WeeklyScheduleLogic.EXCEPTION_TYPE_STYLE).map((t) => `<option value="${t}" ${t === e.type ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+          <input type="text" id="exc-date-${contextKey}" placeholder="日期區間" value="${escapeHtml(e.dateRange)}"
+            onkeydown="handleExceptionKey(event,'${contextKey}',${idx})" />
+          <button class="small primary" onclick="commitExceptionEdit('${contextKey}', ${idx})">✓</button>
+          <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+        </div>`;
+      }
+      return `<div class="exception-row ${e.styleClass}" onclick="enterExceptionEdit('${contextKey}', ${idx})" style="cursor:pointer;">
+        <span class="exception-badge">${escapeHtml(e.type)}</span>
+        <span>${escapeHtml(e.person)}</span>
+        <span style="color:var(--muted);font-size:12px;">${escapeHtml(e.dateRange)}</span>
+        <button class="small ghost" onclick="event.stopPropagation(); removeException('${contextKey}', ${idx})" title="刪除">✕</button>
+      </div>`;
+    }).join("");
+
+    const newExceptionHtml = (editing && editing.type === "newException")
+      ? `<div class="exception-row editing">
+          <input type="text" id="new-exc-person-${contextKey}" placeholder="人員" />
+          <select id="new-exc-type-${contextKey}">
+            ${Object.keys(WeeklyScheduleLogic.EXCEPTION_TYPE_STYLE).map((t) => `<option value="${t}">${t}</option>`).join("")}
+          </select>
+          <input type="text" id="new-exc-date-${contextKey}" placeholder="日期區間" onkeydown="handleNewExceptionKey(event,'${contextKey}')" />
+          <button class="small primary" onclick="commitNewException('${contextKey}')">✓</button>
+          <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+        </div>`
+      : "";
+
+    const exceptionsEmptyHtml = (week.exceptions.length === 0 && !(editing && editing.type === "newException"))
       ? `<div class="exceptions-empty">目前無異常出勤</div>`
-      : week.exceptions.map((e, idx) =>
-          `<div class="exception-row ${e.styleClass}">
-            <span class="exception-badge">${e.type}</span>
-            <span>${e.person}</span>
-            <span style="color:var(--muted);font-size:12px;">${e.dateRange}</span>
-            <button class="small ghost" onclick="removeException('${contextKey}', ${idx})" title="刪除">✕</button>
-          </div>`
-        ).join("");
+      : "";
 
     containerEl.innerHTML = `
-      <div class="week-label">${week.weekLabel}</div>
+      <div class="week-label">${escapeHtml(week.weekLabel)}</div>
       <table class="week-table">
         <thead><tr><th class="zone-col">Zone</th>${weekdayHeaders}</tr></thead>
-        <tbody>${rows.length ? rows : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">尚無 Zone 列，點下方「新增 Zone 列」</td></tr>`}</tbody>
+        <tbody>${rows || (newZoneRowHtml ? "" : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">尚無 Zone 列，點下方「新增 Zone 列」</td></tr>`)}${newZoneRowHtml}</tbody>
       </table>
       <div class="btn-row" style="margin-top:8px;">
-        <button class="small ghost" onclick="addZoneRowTo('${contextKey}')">＋ 新增 Zone 列</button>
+        <button class="small ghost" onclick="enterNewZone('${contextKey}')">＋ 新增 Zone 列</button>
       </div>
       <div class="exceptions-section">
-        <div class="exceptions-title">異常出勤（請假／返鄉／跨課支援）——固定在表格最下面，預設顯示空狀態，一樣可直接編輯</div>
-        ${exceptionsHtml}
+        <div class="exceptions-title">異常出勤（請假／返鄉／跨課支援）——固定在表格最下面，預設顯示空狀態，一樣直接在表格內編輯</div>
+        ${exceptionsEmptyHtml}${exceptionRowsHtml}${newExceptionHtml}
         <div class="btn-row" style="margin-top:8px;">
-          <button class="small ghost" onclick="addExceptionTo('${contextKey}')">＋ 新增異常出勤</button>
+          <button class="small ghost" onclick="enterNewException('${contextKey}')">＋ 新增異常出勤</button>
         </div>
       </div>
     `;
+
+    const activeInput = containerEl.querySelector(".editing input, .editing select");
+    if (activeInput) activeInput.focus();
   }
 
   function rerender(contextKey) {
@@ -250,63 +334,114 @@
     renderWeekTable(entry.week, entry.containerEl, contextKey);
   }
 
-  // ---- 點擊即編輯：驗證「所有欄位永遠是可自由填寫/修改」原則（同PRD 4.2「預填不等於鎖定」）----
-  function cellClick(contextKey, rowIdx, weekday) {
-    const week = WEEK_REGISTRY[contextKey].week;
-    const current = week.rows[rowIdx].cells[weekday];
-    const input = prompt(
-      "輸入「人員,班別」（例如：林榮吉,日班 07:30~16:00）\n留空並確定＝清空這格",
-      current ? `${current.person},${current.shiftLabel}` : ""
-    );
-    if (input === null) return; // 取消
-    if (input.trim() === "") {
-      week.rows[rowIdx].cells[weekday] = null;
-    } else {
-      const [person, ...rest] = input.split(",");
-      week.rows[rowIdx].cells[weekday] = {
-        person: person.trim(),
-        shiftLabel: rest.join(",").trim() || "未填班別",
-      };
-    }
+  function cancelEdit(contextKey) {
+    WEEK_REGISTRY[contextKey].editing = null;
     rerender(contextKey);
   }
 
-  function renameZone(contextKey, rowIdx) {
-    const week = WEEK_REGISTRY[contextKey].week;
-    const input = prompt("重新命名這個 Zone", week.rows[rowIdx].zoneName);
-    if (input === null || input.trim() === "") return;
-    week.rows[rowIdx].zoneName = input.trim();
+  // ---- 儲存格：原地編輯 ----
+  function enterCellEdit(contextKey, rowIdx, dayIdx) {
+    WEEK_REGISTRY[contextKey].editing = { type: "cell", rowIdx, dayIdx };
     rerender(contextKey);
   }
+  function commitCellEdit(contextKey, rowIdx, dayIdx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const person = document.getElementById(`person-input-${contextKey}`).value.trim();
+    const shiftLabel = document.getElementById(`shift-input-${contextKey}`).value.trim();
+    const d = WeeklyScheduleLogic.WEEKDAYS[dayIdx];
+    entry.week.rows[rowIdx].cells[d] = person === "" ? null : { person, shiftLabel: shiftLabel || "未填班別" };
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleCellKey(evt, contextKey, rowIdx, dayIdx) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitCellEdit(contextKey, rowIdx, dayIdx); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
 
+  // ---- Zone 名稱：原地編輯 ----
+  function enterZoneEdit(contextKey, rowIdx) {
+    WEEK_REGISTRY[contextKey].editing = { type: "zone", rowIdx };
+    rerender(contextKey);
+  }
+  function commitZoneEdit(contextKey, rowIdx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const val = document.getElementById(`zone-input-${contextKey}`).value.trim();
+    if (val) entry.week.rows[rowIdx].zoneName = val;
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleZoneKey(evt, contextKey, rowIdx) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitZoneEdit(contextKey, rowIdx); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
   function removeZoneRow(contextKey, rowIdx) {
-    const week = WEEK_REGISTRY[contextKey].week;
-    week.rows.splice(rowIdx, 1);
+    const entry = WEEK_REGISTRY[contextKey];
+    entry.week.rows.splice(rowIdx, 1);
+    entry.editing = null;
     rerender(contextKey);
   }
 
-  function addZoneRowTo(contextKey) {
-    const week = WEEK_REGISTRY[contextKey].week;
-    const name = prompt("新 Zone 名稱", "新 Zone");
-    if (name === null || name.trim() === "") return;
-    WeeklyScheduleLogic.addZoneRow(week, name.trim());
+  // ---- 新增 Zone 列：表格最下面直接長出一列可填的空白列 ----
+  function enterNewZone(contextKey) {
+    WEEK_REGISTRY[contextKey].editing = { type: "newZone" };
     rerender(contextKey);
   }
-
-  function addExceptionTo(contextKey) {
-    const week = WEEK_REGISTRY[contextKey].week;
-    const person = prompt("人員姓名");
-    if (person === null || person.trim() === "") return;
-    const type = prompt("類型：請假／返鄉／跨課支援", "請假");
-    const dateRange = prompt("日期區間", "9/8~9/9");
-    WeeklyScheduleLogic.addException(week, { person: person.trim(), type: (type || "請假").trim(), dateRange: (dateRange || "").trim() });
+  function commitNewZone(contextKey) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const val = document.getElementById(`new-zone-input-${contextKey}`).value.trim();
+    if (val) WeeklyScheduleLogic.addZoneRow(entry.week, val);
+    entry.editing = null;
     rerender(contextKey);
   }
+  function handleNewZoneKey(evt, contextKey) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitNewZone(contextKey); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
 
+  // ---- 異常出勤：原地編輯（既有列）----
+  function enterExceptionEdit(contextKey, idx) {
+    WEEK_REGISTRY[contextKey].editing = { type: "exception", idx };
+    rerender(contextKey);
+  }
+  function commitExceptionEdit(contextKey, idx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const person = document.getElementById(`exc-person-${contextKey}`).value.trim();
+    const type = document.getElementById(`exc-type-${contextKey}`).value;
+    const dateRange = document.getElementById(`exc-date-${contextKey}`).value.trim();
+    if (person) {
+      entry.week.exceptions[idx] = { person, type, dateRange, styleClass: WeeklyScheduleLogic.EXCEPTION_TYPE_STYLE[type] || "leave" };
+    }
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleExceptionKey(evt, contextKey, idx) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitExceptionEdit(contextKey, idx); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
   function removeException(contextKey, idx) {
-    const week = WEEK_REGISTRY[contextKey].week;
-    week.exceptions.splice(idx, 1);
+    const entry = WEEK_REGISTRY[contextKey];
+    entry.week.exceptions.splice(idx, 1);
+    entry.editing = null;
     rerender(contextKey);
+  }
+
+  // ---- 新增異常出勤：表格最下面直接長出一列可填的空白列 ----
+  function enterNewException(contextKey) {
+    WEEK_REGISTRY[contextKey].editing = { type: "newException" };
+    rerender(contextKey);
+  }
+  function commitNewException(contextKey) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const person = document.getElementById(`new-exc-person-${contextKey}`).value.trim();
+    const type = document.getElementById(`new-exc-type-${contextKey}`).value;
+    const dateRange = document.getElementById(`new-exc-date-${contextKey}`).value.trim();
+    if (person) WeeklyScheduleLogic.addException(entry.week, { person, type, dateRange });
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleNewExceptionKey(evt, contextKey) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitNewException(contextKey); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
   }
 
   // ---- 情境導覽 ----
