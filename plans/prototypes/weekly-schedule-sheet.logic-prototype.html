@@ -76,6 +76,8 @@
   .week-table th { background: #f0f2f5; color: var(--muted); font-size: 12px; text-transform: uppercase; }
   .week-table th.zone-col, .week-table td.zone-col { width: 110px; background: #fafbfc; font-weight: 600; color: var(--text); }
   .cell-content { min-height: 40px; }
+  .editable-cell { cursor: pointer; transition: background-color 0.1s; }
+  .editable-cell:hover { background-color: #eef2fb; }
   .cell-person { font-weight: 600; }
   .cell-shift { color: var(--muted); font-size: 12px; }
   .cell-empty { color: #b8c0c9; font-size: 12px; font-style: italic; }
@@ -131,9 +133,8 @@
       <div class="btn-row">
         <button class="ghost" onclick="actionNewEmptyWeek()">① 開一張全新空白週表</button>
         <button class="primary" onclick="actionCopyFromPreviousWeek()">② 複製上週的表（使用者主動點）</button>
-        <button class="ghost" onclick="actionAddZoneRow()">③ 新增一個 Zone 列</button>
-        <button class="ghost" onclick="actionAddException()">④ 新增一筆異常出勤</button>
       </div>
+      <p class="scenario-desc">下面表格本身可直接點擊編輯：點任一儲存格填人／改班別、點 Zone 名稱重新命名、每列有 ✕ 可刪除；異常出勤區塊也有「＋新增」跟每列 ✕ 可刪除。</p>
       <div id="free-week-view"></div>
     </div>
   </section>
@@ -189,33 +190,39 @@
   })();
 
   // ============================================================
-  // 頁面殼層
+  // 頁面殼層——每個表格都可直接點擊編輯，驗證「表單欄位永遠可自由填寫/修改」原則
   // ============================================================
-  function renderWeekTable(week, containerEl) {
+  const WEEK_REGISTRY = {}; // contextKey -> { week, containerEl }
+
+  function renderWeekTable(week, containerEl, contextKey) {
+    WEEK_REGISTRY[contextKey] = { week, containerEl };
+
     const weekdayHeaders = WeeklyScheduleLogic.WEEKDAYS.map((d) => `<th>週${d}</th>`).join("");
     const rows = week.rows.map((row, rowIdx) => {
       const cells = WeeklyScheduleLogic.WEEKDAYS.map((d) => {
         const cell = row.cells[d];
-        if (!cell) {
-          return `<td><span class="cell-empty">未排班</span></td>`;
-        }
-        return `<td>
-          <div class="cell-content">
-            <div class="cell-person">${cell.person}</div>
-            <div class="cell-shift">${cell.shiftLabel}</div>
-          </div>
-        </td>`;
+        const inner = cell
+          ? `<div class="cell-content"><div class="cell-person">${cell.person}</div><div class="cell-shift">${cell.shiftLabel}</div></div>`
+          : `<div class="cell-content"><span class="cell-empty">未排班（點擊填入）</span></div>`;
+        return `<td class="editable-cell" onclick="cellClick('${contextKey}', ${rowIdx}, '${d}')">${inner}</td>`;
       }).join("");
-      return `<tr><td class="zone-col">${row.zoneName}</td>${cells}</tr>`;
+      return `<tr>
+        <td class="zone-col">
+          <span onclick="renameZone('${contextKey}', ${rowIdx})" style="cursor:pointer;">${row.zoneName}</span>
+          <button class="small ghost" onclick="removeZoneRow('${contextKey}', ${rowIdx})" title="刪除這個 Zone 列">✕</button>
+        </td>
+        ${cells}
+      </tr>`;
     }).join("");
 
     const exceptionsHtml = week.exceptions.length === 0
       ? `<div class="exceptions-empty">目前無異常出勤</div>`
-      : week.exceptions.map((e) =>
+      : week.exceptions.map((e, idx) =>
           `<div class="exception-row ${e.styleClass}">
             <span class="exception-badge">${e.type}</span>
             <span>${e.person}</span>
             <span style="color:var(--muted);font-size:12px;">${e.dateRange}</span>
+            <button class="small ghost" onclick="removeException('${contextKey}', ${idx})" title="刪除">✕</button>
           </div>`
         ).join("");
 
@@ -225,11 +232,81 @@
         <thead><tr><th class="zone-col">Zone</th>${weekdayHeaders}</tr></thead>
         <tbody>${rows.length ? rows : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">尚無 Zone 列，點下方「新增 Zone 列」</td></tr>`}</tbody>
       </table>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="small ghost" onclick="addZoneRowTo('${contextKey}')">＋ 新增 Zone 列</button>
+      </div>
       <div class="exceptions-section">
-        <div class="exceptions-title">異常出勤（請假／返鄉／跨課支援）——固定在表格最下面，預設顯示空狀態</div>
+        <div class="exceptions-title">異常出勤（請假／返鄉／跨課支援）——固定在表格最下面，預設顯示空狀態，一樣可直接編輯</div>
         ${exceptionsHtml}
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="small ghost" onclick="addExceptionTo('${contextKey}')">＋ 新增異常出勤</button>
+        </div>
       </div>
     `;
+  }
+
+  function rerender(contextKey) {
+    const entry = WEEK_REGISTRY[contextKey];
+    renderWeekTable(entry.week, entry.containerEl, contextKey);
+  }
+
+  // ---- 點擊即編輯：驗證「所有欄位永遠是可自由填寫/修改」原則（同PRD 4.2「預填不等於鎖定」）----
+  function cellClick(contextKey, rowIdx, weekday) {
+    const week = WEEK_REGISTRY[contextKey].week;
+    const current = week.rows[rowIdx].cells[weekday];
+    const input = prompt(
+      "輸入「人員,班別」（例如：林榮吉,日班 07:30~16:00）\n留空並確定＝清空這格",
+      current ? `${current.person},${current.shiftLabel}` : ""
+    );
+    if (input === null) return; // 取消
+    if (input.trim() === "") {
+      week.rows[rowIdx].cells[weekday] = null;
+    } else {
+      const [person, ...rest] = input.split(",");
+      week.rows[rowIdx].cells[weekday] = {
+        person: person.trim(),
+        shiftLabel: rest.join(",").trim() || "未填班別",
+      };
+    }
+    rerender(contextKey);
+  }
+
+  function renameZone(contextKey, rowIdx) {
+    const week = WEEK_REGISTRY[contextKey].week;
+    const input = prompt("重新命名這個 Zone", week.rows[rowIdx].zoneName);
+    if (input === null || input.trim() === "") return;
+    week.rows[rowIdx].zoneName = input.trim();
+    rerender(contextKey);
+  }
+
+  function removeZoneRow(contextKey, rowIdx) {
+    const week = WEEK_REGISTRY[contextKey].week;
+    week.rows.splice(rowIdx, 1);
+    rerender(contextKey);
+  }
+
+  function addZoneRowTo(contextKey) {
+    const week = WEEK_REGISTRY[contextKey].week;
+    const name = prompt("新 Zone 名稱", "新 Zone");
+    if (name === null || name.trim() === "") return;
+    WeeklyScheduleLogic.addZoneRow(week, name.trim());
+    rerender(contextKey);
+  }
+
+  function addExceptionTo(contextKey) {
+    const week = WEEK_REGISTRY[contextKey].week;
+    const person = prompt("人員姓名");
+    if (person === null || person.trim() === "") return;
+    const type = prompt("類型：請假／返鄉／跨課支援", "請假");
+    const dateRange = prompt("日期區間", "9/8~9/9");
+    WeeklyScheduleLogic.addException(week, { person: person.trim(), type: (type || "請假").trim(), dateRange: (dateRange || "").trim() });
+    rerender(contextKey);
+  }
+
+  function removeException(contextKey, idx) {
+    const week = WEEK_REGISTRY[contextKey].week;
+    week.exceptions.splice(idx, 1);
+    rerender(contextKey);
   }
 
   // ---- 情境導覽 ----
@@ -291,7 +368,7 @@
     const scenario = SCENARIOS.find((s) => s.key === activeScenario);
     document.getElementById("scenario-desc").textContent = scenario.desc;
     const week = scenario.build();
-    renderWeekTable(week, document.getElementById("scenario-body"));
+    renderWeekTable(week, document.getElementById("scenario-body"), "scenario");
   }
 
   function selectScenario(key) {
@@ -303,10 +380,9 @@
   // ---- 自由操作 ----
   let freeWeek = WeeklyScheduleLogic.createEmptyWeek("本週（自由操作）");
   let previousFreeWeek = null;
-  let zoneCounter = 0;
 
   function renderFreeWeek() {
-    renderWeekTable(freeWeek, document.getElementById("free-week-view"));
+    renderWeekTable(freeWeek, document.getElementById("free-week-view"), "free");
   }
 
   function actionNewEmptyWeek() {
@@ -321,21 +397,6 @@
       return;
     }
     freeWeek = WeeklyScheduleLogic.copyFromPreviousWeek(previousFreeWeek, "本週（自由操作，複製自上週）");
-    renderFreeWeek();
-  }
-
-  function actionAddZoneRow() {
-    zoneCounter += 1;
-    WeeklyScheduleLogic.addZoneRow(freeWeek, `Zone ${zoneCounter}`);
-    // demo 填一格，方便馬上看到效果
-    WeeklyScheduleLogic.setCell(freeWeek, freeWeek.rows.length - 1, "一", "示範人員", "日班 08:00~17:00");
-    renderFreeWeek();
-  }
-
-  function actionAddException() {
-    const types = ["請假", "返鄉", "跨課支援"];
-    const type = types[freeWeek.exceptions.length % types.length];
-    WeeklyScheduleLogic.addException(freeWeek, { person: `示範人員${freeWeek.exceptions.length + 1}`, type, dateRange: "9/8~9/9" });
     renderFreeWeek();
   }
 
