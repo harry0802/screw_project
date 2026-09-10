@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<title>【原型・用完即丟】一週一張表＋異常出勤同表呈現</title>
+<style>
+  :root {
+    --accent: #2f6fed;
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --border: #dfe3e8;
+    --text: #1c2733;
+    --muted: #6b7684;
+    --danger: #d1453b;
+    --danger-bg: #fdecea;
+    --ok-bg: #eaf7ee;
+    --ok: #1e8e3e;
+    --warn-bg: #fff6e0;
+    --warn: #9a6b00;
+    --leave-bg: #fdecea;
+    --leave: #d1453b;
+    --hometown-bg: #eef2fb;
+    --hometown: #2f6fed;
+    --support-bg: #fff6e0;
+    --support: #9a6b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+  .question {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 16px 18px;
+    font-size: 14px;
+    margin-bottom: 28px;
+  }
+  .question b { color: var(--accent); }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .step-no {
+    background: var(--accent); color: #fff; width: 22px; height: 22px;
+    border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 13px; }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .scenario-desc { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
+  button {
+    font-family: inherit; font-size: 13px; padding: 8px 14px; border-radius: 7px;
+    border: 1px solid var(--border); background: #fff; cursor: pointer; color: var(--text);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { opacity: 0.9; color: #fff; }
+  button.ghost { background: transparent; }
+  button.small { padding: 4px 9px; font-size: 12px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+  .week-label { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .week-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .week-table th, .week-table td {
+    border: 1px solid var(--border); padding: 8px 10px; font-size: 13px; vertical-align: top;
+  }
+  .week-table th { background: #f0f2f5; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+  .week-table th.zone-col, .week-table td.zone-col { width: 110px; background: #fafbfc; font-weight: 600; color: var(--text); }
+  .cell-content { min-height: 40px; }
+  .editable-cell { cursor: pointer; transition: background-color 0.1s; }
+  .editable-cell:hover { background-color: #eef2fb; }
+  .editable-cell.editing { cursor: default; background-color: #fff; }
+  .cell-person { font-weight: 600; }
+  .cell-shift { color: var(--muted); font-size: 12px; }
+  .cell-empty { color: #b8c0c9; font-size: 12px; font-style: italic; }
+
+  .cell-edit-form { display: flex; flex-direction: column; gap: 4px; }
+  .cell-edit-form input, .exception-row.editing input, .exception-row.editing select {
+    width: 100%; font-family: inherit; font-size: 12.5px; padding: 4px 6px;
+    border: 1px solid var(--accent); border-radius: 5px;
+  }
+  .cell-edit-actions { display: flex; gap: 4px; }
+  .zone-col input { width: 90px; font-size: 12.5px; padding: 3px 5px; border: 1px solid var(--accent); border-radius: 5px; margin-bottom: 3px; }
+  .exception-row.editing { flex-wrap: wrap; background: #fff; border: 1px dashed var(--accent); }
+  .exception-row.editing input, .exception-row.editing select { width: auto; flex: 1; min-width: 80px; }
+
+  .exceptions-section {
+    margin-top: 18px; padding-top: 16px; border-top: 2px dashed var(--border);
+  }
+  .exceptions-title { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .exception-row {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 6px; margin-bottom: 6px; font-size: 13.5px;
+  }
+  .exception-row.leave { background: var(--leave-bg); color: var(--leave); }
+  .exception-row.hometown { background: var(--hometown-bg); color: var(--hometown); }
+  .exception-row.support { background: var(--support-bg); color: var(--support); }
+  .exception-badge {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.08); font-weight: 600;
+  }
+  .exceptions-empty { color: var(--muted); font-size: 13px; font-style: italic; padding: 10px 12px; }
+
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+  .config-note { font-size: 12.5px; color: var(--muted); margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>一週一張表＋異常出勤同表呈現——邏輯原型</h1>
+  <p class="subtitle">用完即丟的原型，不是正式功能，僅用於驗證一個結構問題。</p>
+
+  <div class="question">
+    <b>這個原型要回答的問題：</b>
+    現場排班的實際單位是<b>「一週一張表」</b>（現場本來就是一週建一個 Excel），不是逐日畫面、也不是「一次批次填五天」——
+    整張表本來就橫跨這週的工作天（欄位＝星期），複製到下週是使用者<b>自己主動選擇</b>要不要把這週的表貼過去當下週的起點，再微調。
+    另外，請假／返鄉這類「異常出勤」<b>不能是獨立彈窗或頁籤</b>（推翻 PRD 4.6 原規劃），必須跟正常排班在<b>同一張表格</b>裡，
+    放在<b>表格最下面</b>、用<b>顏色標記</b>跟正常班表區分，而且這個區塊要<b>預設就存在</b>（沒有資料時顯示空狀態，不是整塊隱藏）。
+    <br/><br/>
+    這個原型把這三件事（週表格、複製到下週、異常出勤同表呈現＋空狀態）用假資料串起來，讓你看這個結構順不順、有沒有哪裡卡住。
+  </div>
+
+  <section>
+    <h2><span class="step-no">1</span> 情境導覽</h2>
+    <div class="panel">
+      <div class="tabs" id="scenario-tabs"></div>
+      <div class="scenario-desc" id="scenario-desc"></div>
+      <div id="scenario-body"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step-no">2</span> 自由操作</h2>
+    <div class="panel">
+      <div class="btn-row">
+        <button class="ghost" onclick="actionNewEmptyWeek()">① 開一張全新空白週表</button>
+        <button class="primary" onclick="actionCopyFromPreviousWeek()">② 複製上週的表（使用者主動點）</button>
+      </div>
+      <p class="scenario-desc">下面表格本身可直接點擊編輯：點任一儲存格填人／改班別、點 Zone 名稱重新命名、每列有 ✕ 可刪除；異常出勤區塊也有「＋新增」跟每列 ✕ 可刪除。</p>
+      <div id="free-week-view"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // ============================================================
+  // 純邏輯模組——不碰 DOM，未來對應 composable（如 useWeeklySchedule.ts）
+  // ============================================================
+  const WeeklyScheduleLogic = (function () {
+    const WEEKDAYS = ["一", "二", "三", "四", "五"]; // 現場實務為週一~週五
+
+    function createEmptyWeek(weekLabel) {
+      return { weekLabel, rows: [], exceptions: [] };
+    }
+
+    function addZoneRow(week, zoneName) {
+      const cells = {};
+      WEEKDAYS.forEach((d) => { cells[d] = null; });
+      week.rows.push({ zoneName, cells });
+    }
+
+    function setCell(week, rowIndex, weekday, person, shiftLabel) {
+      week.rows[rowIndex].cells[weekday] = { person, shiftLabel };
+    }
+
+    // ✅ 明確使用者主動觸發，不是自動排程——對應 PRD 4.8「使用者選擇要不要匯入」
+    function copyFromPreviousWeek(previousWeek, newWeekLabel) {
+      const copied = createEmptyWeek(newWeekLabel);
+      copied.rows = previousWeek.rows.map((row) => {
+        const clonedCells = {};
+        Object.keys(row.cells).forEach((d) => {
+          clonedCells[d] = row.cells[d] ? { ...row.cells[d] } : null;
+        });
+        return { zoneName: row.zoneName, cells: clonedCells };
+      });
+      // 異常出勤刻意不跟著複製——請假/返鄉是特定日期的事件，不該因為複製表格就跟著搬到下週
+      copied.exceptions = [];
+      return copied;
+    }
+
+    const EXCEPTION_TYPE_STYLE = {
+      請假: "leave",
+      返鄉: "hometown",
+      跨課支援: "support",
+    };
+
+    function addException(week, { person, type, dateRange }) {
+      week.exceptions.push({ person, type, dateRange, styleClass: EXCEPTION_TYPE_STYLE[type] || "leave" });
+    }
+
+    return { WEEKDAYS, EXCEPTION_TYPE_STYLE, createEmptyWeek, addZoneRow, setCell, copyFromPreviousWeek, addException };
+  })();
+
+  // ============================================================
+  // 頁面殼層——所有編輯都在表格「原地」發生（inline），不彈出瀏覽器 prompt/彈窗
+  // 驗證「表單欄位永遠可自由填寫/修改」原則（同PRD 4.2「預填不等於鎖定」）
+  // ============================================================
+  const WEEK_REGISTRY = {}; // contextKey -> { week, containerEl, editing }
+
+  function escapeHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderWeekTable(week, containerEl, contextKey) {
+    let entry = WEEK_REGISTRY[contextKey];
+    if (!entry || entry.week !== week) {
+      entry = { week, containerEl, editing: null };
+    } else {
+      entry.containerEl = containerEl;
+    }
+    WEEK_REGISTRY[contextKey] = entry;
+    const editing = entry.editing;
+
+    const weekdayHeaders = WeeklyScheduleLogic.WEEKDAYS.map((d) => `<th>週${d}</th>`).join("");
+
+    const rows = week.rows.map((row, rowIdx) => {
+      const zoneCellHtml = (editing && editing.type === "zone" && editing.rowIdx === rowIdx)
+        ? `<input type="text" id="zone-input-${contextKey}" value="${escapeHtml(row.zoneName)}"
+             onkeydown="handleZoneKey(event,'${contextKey}',${rowIdx})" />
+           <div class="cell-edit-actions">
+             <button class="small primary" onclick="commitZoneEdit('${contextKey}', ${rowIdx})">✓</button>
+             <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+           </div>`
+        : `<span onclick="enterZoneEdit('${contextKey}', ${rowIdx})" style="cursor:pointer;">${escapeHtml(row.zoneName)}</span>
+           <button class="small ghost" onclick="removeZoneRow('${contextKey}', ${rowIdx})" title="刪除這個 Zone 列">🗑</button>`;
+
+      const cells = WeeklyScheduleLogic.WEEKDAYS.map((d, dayIdx) => {
+        const cell = row.cells[d];
+        const isEditingThis = editing && editing.type === "cell" && editing.rowIdx === rowIdx && editing.dayIdx === dayIdx;
+        if (isEditingThis) {
+          return `<td class="editable-cell editing">
+            <div class="cell-edit-form">
+              <input type="text" id="person-input-${contextKey}" placeholder="人員" value="${escapeHtml(cell ? cell.person : "")}" />
+              <input type="text" id="shift-input-${contextKey}" placeholder="班別" value="${escapeHtml(cell ? cell.shiftLabel : "")}"
+                onkeydown="handleCellKey(event,'${contextKey}',${rowIdx},${dayIdx})" />
+              <div class="cell-edit-actions">
+                <button class="small primary" onclick="commitCellEdit('${contextKey}', ${rowIdx}, ${dayIdx})">✓</button>
+                <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+              </div>
+            </div>
+          </td>`;
+        }
+        const inner = cell
+          ? `<div class="cell-content"><div class="cell-person">${escapeHtml(cell.person)}</div><div class="cell-shift">${escapeHtml(cell.shiftLabel)}</div></div>`
+          : `<div class="cell-content"><span class="cell-empty">未排班（點擊填入）</span></div>`;
+        return `<td class="editable-cell" onclick="enterCellEdit('${contextKey}', ${rowIdx}, ${dayIdx})">${inner}</td>`;
+      }).join("");
+
+      return `<tr><td class="zone-col">${zoneCellHtml}</td>${cells}</tr>`;
+    }).join("");
+
+    const newZoneRowHtml = (editing && editing.type === "newZone")
+      ? `<tr>
+          <td class="zone-col">
+            <input type="text" id="new-zone-input-${contextKey}" placeholder="Zone 名稱" onkeydown="handleNewZoneKey(event,'${contextKey}')" />
+            <div class="cell-edit-actions">
+              <button class="small primary" onclick="commitNewZone('${contextKey}')">✓</button>
+              <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+            </div>
+          </td>
+          <td colspan="5" style="color:var(--muted);font-size:12px;">新增後即可逐格點擊填班</td>
+        </tr>`
+      : "";
+
+    const exceptionRowsHtml = week.exceptions.map((e, idx) => {
+      const isEditingThis = editing && editing.type === "exception" && editing.idx === idx;
+      if (isEditingThis) {
+        return `<div class="exception-row editing">
+          <input type="text" id="exc-person-${contextKey}" placeholder="人員" value="${escapeHtml(e.person)}" />
+          <select id="exc-type-${contextKey}">
+            ${Object.keys(WeeklyScheduleLogic.EXCEPTION_TYPE_STYLE).map((t) => `<option value="${t}" ${t === e.type ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+          <input type="text" id="exc-date-${contextKey}" placeholder="日期區間" value="${escapeHtml(e.dateRange)}"
+            onkeydown="handleExceptionKey(event,'${contextKey}',${idx})" />
+          <button class="small primary" onclick="commitExceptionEdit('${contextKey}', ${idx})">✓</button>
+          <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+        </div>`;
+      }
+      return `<div class="exception-row ${e.styleClass}" onclick="enterExceptionEdit('${contextKey}', ${idx})" style="cursor:pointer;">
+        <span class="exception-badge">${escapeHtml(e.type)}</span>
+        <span>${escapeHtml(e.person)}</span>
+        <span style="color:var(--muted);font-size:12px;">${escapeHtml(e.dateRange)}</span>
+        <button class="small ghost" onclick="event.stopPropagation(); removeException('${contextKey}', ${idx})" title="刪除">✕</button>
+      </div>`;
+    }).join("");
+
+    const newExceptionHtml = (editing && editing.type === "newException")
+      ? `<div class="exception-row editing">
+          <input type="text" id="new-exc-person-${contextKey}" placeholder="人員" />
+          <select id="new-exc-type-${contextKey}">
+            ${Object.keys(WeeklyScheduleLogic.EXCEPTION_TYPE_STYLE).map((t) => `<option value="${t}">${t}</option>`).join("")}
+          </select>
+          <input type="text" id="new-exc-date-${contextKey}" placeholder="日期區間" onkeydown="handleNewExceptionKey(event,'${contextKey}')" />
+          <button class="small primary" onclick="commitNewException('${contextKey}')">✓</button>
+          <button class="small ghost" onclick="cancelEdit('${contextKey}')">✕</button>
+        </div>`
+      : "";
+
+    const exceptionsEmptyHtml = (week.exceptions.length === 0 && !(editing && editing.type === "newException"))
+      ? `<div class="exceptions-empty">目前無異常出勤</div>`
+      : "";
+
+    containerEl.innerHTML = `
+      <div class="week-label">${escapeHtml(week.weekLabel)}</div>
+      <table class="week-table">
+        <thead><tr><th class="zone-col">Zone</th>${weekdayHeaders}</tr></thead>
+        <tbody>${rows || (newZoneRowHtml ? "" : `<tr><td colspan="6" style="text-align:center;color:var(--muted);">尚無 Zone 列，點下方「新增 Zone 列」</td></tr>`)}${newZoneRowHtml}</tbody>
+      </table>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="small ghost" onclick="enterNewZone('${contextKey}')">＋ 新增 Zone 列</button>
+      </div>
+      <div class="exceptions-section">
+        <div class="exceptions-title">異常出勤（請假／返鄉／跨課支援）——固定在表格最下面，預設顯示空狀態，一樣直接在表格內編輯</div>
+        ${exceptionsEmptyHtml}${exceptionRowsHtml}${newExceptionHtml}
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="small ghost" onclick="enterNewException('${contextKey}')">＋ 新增異常出勤</button>
+        </div>
+      </div>
+    `;
+
+    const activeInput = containerEl.querySelector(".editing input, .editing select");
+    if (activeInput) activeInput.focus();
+  }
+
+  function rerender(contextKey) {
+    const entry = WEEK_REGISTRY[contextKey];
+    renderWeekTable(entry.week, entry.containerEl, contextKey);
+  }
+
+  function cancelEdit(contextKey) {
+    WEEK_REGISTRY[contextKey].editing = null;
+    rerender(contextKey);
+  }
+
+  // ---- 儲存格：原地編輯 ----
+  function enterCellEdit(contextKey, rowIdx, dayIdx) {
+    WEEK_REGISTRY[contextKey].editing = { type: "cell", rowIdx, dayIdx };
+    rerender(contextKey);
+  }
+  function commitCellEdit(contextKey, rowIdx, dayIdx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const person = document.getElementById(`person-input-${contextKey}`).value.trim();
+    const shiftLabel = document.getElementById(`shift-input-${contextKey}`).value.trim();
+    const d = WeeklyScheduleLogic.WEEKDAYS[dayIdx];
+    entry.week.rows[rowIdx].cells[d] = person === "" ? null : { person, shiftLabel: shiftLabel || "未填班別" };
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleCellKey(evt, contextKey, rowIdx, dayIdx) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitCellEdit(contextKey, rowIdx, dayIdx); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
+
+  // ---- Zone 名稱：原地編輯 ----
+  function enterZoneEdit(contextKey, rowIdx) {
+    WEEK_REGISTRY[contextKey].editing = { type: "zone", rowIdx };
+    rerender(contextKey);
+  }
+  function commitZoneEdit(contextKey, rowIdx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const val = document.getElementById(`zone-input-${contextKey}`).value.trim();
+    if (val) entry.week.rows[rowIdx].zoneName = val;
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleZoneKey(evt, contextKey, rowIdx) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitZoneEdit(contextKey, rowIdx); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
+  function removeZoneRow(contextKey, rowIdx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    entry.week.rows.splice(rowIdx, 1);
+    entry.editing = null;
+    rerender(contextKey);
+  }
+
+  // ---- 新增 Zone 列：表格最下面直接長出一列可填的空白列 ----
+  function enterNewZone(contextKey) {
+    WEEK_REGISTRY[contextKey].editing = { type: "newZone" };
+    rerender(contextKey);
+  }
+  function commitNewZone(contextKey) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const val = document.getElementById(`new-zone-input-${contextKey}`).value.trim();
+    if (val) WeeklyScheduleLogic.addZoneRow(entry.week, val);
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleNewZoneKey(evt, contextKey) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitNewZone(contextKey); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
+
+  // ---- 異常出勤：原地編輯（既有列）----
+  function enterExceptionEdit(contextKey, idx) {
+    WEEK_REGISTRY[contextKey].editing = { type: "exception", idx };
+    rerender(contextKey);
+  }
+  function commitExceptionEdit(contextKey, idx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const person = document.getElementById(`exc-person-${contextKey}`).value.trim();
+    const type = document.getElementById(`exc-type-${contextKey}`).value;
+    const dateRange = document.getElementById(`exc-date-${contextKey}`).value.trim();
+    if (person) {
+      entry.week.exceptions[idx] = { person, type, dateRange, styleClass: WeeklyScheduleLogic.EXCEPTION_TYPE_STYLE[type] || "leave" };
+    }
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleExceptionKey(evt, contextKey, idx) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitExceptionEdit(contextKey, idx); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
+  function removeException(contextKey, idx) {
+    const entry = WEEK_REGISTRY[contextKey];
+    entry.week.exceptions.splice(idx, 1);
+    entry.editing = null;
+    rerender(contextKey);
+  }
+
+  // ---- 新增異常出勤：表格最下面直接長出一列可填的空白列 ----
+  function enterNewException(contextKey) {
+    WEEK_REGISTRY[contextKey].editing = { type: "newException" };
+    rerender(contextKey);
+  }
+  function commitNewException(contextKey) {
+    const entry = WEEK_REGISTRY[contextKey];
+    const person = document.getElementById(`new-exc-person-${contextKey}`).value.trim();
+    const type = document.getElementById(`new-exc-type-${contextKey}`).value;
+    const dateRange = document.getElementById(`new-exc-date-${contextKey}`).value.trim();
+    if (person) WeeklyScheduleLogic.addException(entry.week, { person, type, dateRange });
+    entry.editing = null;
+    rerender(contextKey);
+  }
+  function handleNewExceptionKey(evt, contextKey) {
+    if (evt.key === "Enter") { evt.preventDefault(); commitNewException(contextKey); }
+    if (evt.key === "Escape") cancelEdit(contextKey);
+  }
+
+  // ---- 情境導覽 ----
+  const SCENARIOS = [
+    {
+      key: "empty",
+      title: "① 全新空白週表",
+      desc: "剛開一張新的週表，還沒排任何人，異常出勤區塊「一開始就在」，只是顯示空狀態文字，不是整塊消失。",
+      build: () => {
+        const w = WeeklyScheduleLogic.createEmptyWeek("2026年第37週（9/7~9/11）");
+        WeeklyScheduleLogic.addZoneRow(w, "夾尾區");
+        WeeklyScheduleLogic.addZoneRow(w, "割尾區");
+        return w;
+      },
+    },
+    {
+      key: "copied",
+      title: "② 複製上週的表",
+      desc: "上週的表已經排滿，這週使用者主動點「複製上週的表」，整張表（Zone×星期）原封不動貼過來，異常出勤不會跟著複製（因為請假是特定日期的事，不該自動延續到下週）。",
+      build: () => {
+        const prev = WeeklyScheduleLogic.createEmptyWeek("2026年第36週（8/31~9/4）");
+        WeeklyScheduleLogic.addZoneRow(prev, "夾尾區");
+        WeeklyScheduleLogic.addZoneRow(prev, "割尾區");
+        WeeklyScheduleLogic.WEEKDAYS.forEach((d) => {
+          WeeklyScheduleLogic.setCell(prev, 0, d, "林榮吉", "日班 07:30~16:00");
+          WeeklyScheduleLogic.setCell(prev, 1, d, "阮庭勝", "日班 08:00~17:00");
+        });
+        WeeklyScheduleLogic.addException(prev, { person: "潘建民", type: "請假", dateRange: "9/2~9/3" });
+        const copied = WeeklyScheduleLogic.copyFromPreviousWeek(prev, "2026年第37週（9/7~9/11）— 複製自上週");
+        return copied;
+      },
+    },
+    {
+      key: "with-exceptions",
+      title: "③ 手動新增請假／返鄉",
+      desc: "這週原本沒有異常出勤，使用者手動新增兩筆（請假、返鄉），底部區塊立刻出現顏色標記列，跟上面正常排班的儲存格明顯區分，但仍在同一張表格內，不用切換頁籤或開彈窗。",
+      build: () => {
+        const w = WeeklyScheduleLogic.createEmptyWeek("2026年第37週（9/7~9/11）");
+        WeeklyScheduleLogic.addZoneRow(w, "夾尾區");
+        WeeklyScheduleLogic.setCell(w, 0, "一", "林榮吉", "日班 07:30~16:00");
+        WeeklyScheduleLogic.setCell(w, 0, "二", "林榮吉", "日班 07:30~16:00");
+        WeeklyScheduleLogic.addException(w, { person: "潘建民", type: "請假", dateRange: "9/8~9/9" });
+        WeeklyScheduleLogic.addException(w, { person: "卡羅", type: "返鄉", dateRange: "9/10~9/18" });
+        WeeklyScheduleLogic.addException(w, { person: "阮庭勝", type: "跨課支援", dateRange: "9/11（支援打頭課）" });
+        return w;
+      },
+    },
+  ];
+
+  let activeScenario = SCENARIOS[0].key;
+
+  function renderScenarioTabs() {
+    document.getElementById("scenario-tabs").innerHTML = SCENARIOS.map(
+      (s) => `<button class="tab ${s.key === activeScenario ? "active" : ""}" onclick="selectScenario('${s.key}')">${s.title}</button>`
+    ).join("");
+  }
+
+  function renderScenarioBody() {
+    const scenario = SCENARIOS.find((s) => s.key === activeScenario);
+    document.getElementById("scenario-desc").textContent = scenario.desc;
+    const week = scenario.build();
+    renderWeekTable(week, document.getElementById("scenario-body"), "scenario");
+  }
+
+  function selectScenario(key) {
+    activeScenario = key;
+    renderScenarioTabs();
+    renderScenarioBody();
+  }
+
+  // ---- 自由操作 ----
+  let freeWeek = WeeklyScheduleLogic.createEmptyWeek("本週（自由操作）");
+  let previousFreeWeek = null;
+
+  function renderFreeWeek() {
+    renderWeekTable(freeWeek, document.getElementById("free-week-view"), "free");
+  }
+
+  function actionNewEmptyWeek() {
+    previousFreeWeek = freeWeek;
+    freeWeek = WeeklyScheduleLogic.createEmptyWeek("本週（自由操作，新的一週）");
+    renderFreeWeek();
+  }
+
+  function actionCopyFromPreviousWeek() {
+    if (!previousFreeWeek || previousFreeWeek.rows.length === 0) {
+      alert("目前沒有「上一週」的資料可以複製——先在情境②看範例，或自己新增幾個 Zone 列/填幾格再按「① 開一張全新空白週表」，這樣才有東西可以複製。");
+      return;
+    }
+    freeWeek = WeeklyScheduleLogic.copyFromPreviousWeek(previousFreeWeek, "本週（自由操作，複製自上週）");
+    renderFreeWeek();
+  }
+
+  renderScenarioTabs();
+  renderScenarioBody();
+  renderFreeWeek();
+</script>
+</body>
+</html>

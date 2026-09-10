@@ -31,11 +31,20 @@ Before writing code:
 - Check for domain docs per `docs/agents/domain.md` (`CONTEXT-MAP.md`, `<context>/CONTEXT.md`, `<context>/docs/adr/`) if the work touches unfamiliar domain concepts. Proceed silently if they don't exist.
 - Identify the files you expect to touch and the smallest change that satisfies the requirement — no speculative abstraction, no unrelated cleanup (see `.claude/rules/core-coding-style.md`).
 - State the plan to the user in a few sentences before implementing. For a non-trivial or ambiguous change, use plan mode (`ExitPlanMode`) to get explicit sign-off first; for a small, unambiguous change, a brief statement is enough.
+- For backend (`laravel/`) work: break the plan into an ordered slice checklist, one line per behavior, e.g. `- [ ] rejects negative quantity`. Each slice becomes one Red-Green-Refactor cycle in phase 2. This checklist _is_ the tracer-bullet breakdown — work it top to bottom, one unchecked box at a time.
 
 ## 2. Implement
 
 - Write the code, following this repo's rule files under `.claude/rules/` (Vue style, constants, async/domain patterns, composable design) — these apply automatically to any file they cover.
 - Keep the diff scoped to the plan from phase 1. If you discover the unit of work is bigger than planned, say so and re-scope rather than silently expanding the diff.
+
+### Backend code: Red-Green-Refactor
+
+Applies only to `laravel/` (or other backend code with a real test suite) — frontend has no test setup yet.
+
+Work the phase 1 slice checklist top to bottom, one box at a time: Red (one failing test) → Green (minimum code to pass it) → Refactor (clean up, stay green) → check the box → next slice.
+
+Gate before phase 3: checklist fully checked off, each box a clean RGR cycle. An unchecked box with code already written, or a box that swallowed several behaviors, means stop and split it back out.
 
 ## 3. Feedback loop
 

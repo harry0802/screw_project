@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<title>【原型・用完即丟】機台範圍文字展開 + 分區查詢</title>
+<style>
+  :root {
+    --accent: #2f6fed;
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --border: #dfe3e8;
+    --text: #1c2733;
+    --muted: #6b7684;
+    --danger: #d1453b;
+    --danger-bg: #fdecea;
+    --ok-bg: #eaf7ee;
+    --ok: #1e8e3e;
+    --warn-bg: #fff6e0;
+    --warn: #9a6b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+  .question {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 16px 18px;
+    font-size: 14px;
+    margin-bottom: 28px;
+  }
+  .question b { color: var(--accent); }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .step-no {
+    background: var(--accent); color: #fff; width: 22px; height: 22px;
+    border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 64px;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    resize: vertical;
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 8px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #fff;
+    cursor: pointer;
+    color: var(--text);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { opacity: 0.9; color: #fff; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button:disabled:hover { border-color: var(--border); color: var(--text); }
+
+  .state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 4px; }
+  .field { margin-bottom: 14px; }
+  .field-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+  .field-value { font-size: 14px; font-family: "SFMono-Regular", Consolas, monospace; word-break: break-all; }
+  .codes-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 3px 9px; border-radius: 999px; background: #eef2fb; color: var(--accent); font-size: 12.5px; font-family: "SFMono-Regular", Consolas, monospace; }
+  .chip.unmapped { background: var(--warn-bg); color: var(--warn); }
+  .error-item { background: var(--danger-bg); color: var(--danger); border-radius: 6px; padding: 6px 10px; font-size: 13px; margin-bottom: 6px; }
+  .empty-hint { color: var(--muted); font-size: 13px; font-style: italic; }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: #fff; cursor: pointer; font-size: 13px;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .scenario-desc { font-size: 13.5px; color: var(--muted); margin-bottom: 12px; }
+  .step { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .step-dot {
+    width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); flex-shrink: 0;
+  }
+  .step-dot.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .zone-ok { color: var(--ok); }
+  .zone-unmapped { color: var(--warn); }
+
+  .config-note {
+    font-size: 12.5px; color: var(--muted); margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);
+  }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+  @media (max-width: 720px) { .state-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>機台範圍文字展開 + 分區查詢——邏輯原型</h1>
+  <p class="subtitle">用完即丟的原型，不是正式功能，僅用於驗證一個問題。</p>
+
+  <div class="question">
+    <b>這個原型要回答的問題：</b>
+    廠區排班系統的 <code>zones.machine_range_text</code>／<code>daily_schedules.machine_range_snapshot</code>
+    是生管人工填寫的自由文字（例如「C01~C13, C18~C22」）。研究文件（<code>plans/staff-schedule-implementation-approaches.md</code>）
+    問題一決定用結構化 <code>MachineZoneResolver</code>（<code>resolveZone()</code>／<code>machinesInZone()</code>）取代散落各處的文字比對；
+    問題二決定「排班 vs 實際產出」對照分析採「即時 Parse」，直接在查詢當下把這段自由文字展開成機台代碼清單再去比對。
+    這個原型把「文字展開」與「分區查詢」這兩步串起來，用生管實際可能打出來的各種寫法（全形字元、多餘空白、頭尾寫反、打錯機台代碼）去戳這個邏輯，
+    看展開/查詢的行為在這些情況下是不是還算合理、要不要調整「解析失敗要整段擋下來，還是跳過壞的部分繼續」這個設計。
+  </div>
+
+  <section>
+    <h2><span class="step-no">1</span> 目前狀態</h2>
+    <div class="panel">
+      <div class="field">
+        <div class="field-label">原始輸入（Raw Input）</div>
+        <div class="field-value" id="state-raw">（尚未輸入）</div>
+      </div>
+      <div class="state-grid">
+        <div>
+          <div class="field">
+            <div class="field-label">標準化後文字（全形轉半形、符號統一）</div>
+            <div class="field-value" id="state-normalized">—</div>
+          </div>
+          <div class="field">
+            <div class="field-label">展開後機台代碼（去重）</div>
+            <div class="codes-list" id="state-codes"><span class="empty-hint">尚未解析</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="field">
+            <div class="field-label">解析錯誤 / 略過的片段</div>
+            <div id="state-errors"><span class="empty-hint">尚未解析</span></div>
+          </div>
+          <div class="field">
+            <div class="field-label">分區查詢結果</div>
+            <div id="state-zones"><span class="empty-hint">尚未查詢</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="config-note">
+        分區查詢用的機台清冊（模擬 <code>ConfigMachineZoneResolver</code> 讀 <code>config/machine_zones.php</code>）只登記了
+        <code>C01~C13→C區-1</code>、<code>C18~C22→C區-2</code>、<code>A01~A05→A區</code>；不在清冊裡的機台代碼會標記「未登記」。
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step-no">2</span> 自由操作</h2>
+    <div class="panel">
+      <textarea id="free-input" placeholder="輸入機台範圍文字，例如：C01~C13, C18~C22"></textarea>
+      <div class="btn-row">
+        <button class="ghost" onclick="actionNormalize()">① 只做標準化</button>
+        <button class="ghost" onclick="actionParse()">② 標準化 + 展開機台代碼</button>
+        <button class="primary" onclick="actionResolve()">③ 展開 + 查詢分區（完整流程）</button>
+        <button onclick="actionClear()">清空</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step-no">3</span> 情境導覽（每個情境是生管可能真的會打出來的寫法）</h2>
+    <div class="panel">
+      <div class="tabs" id="scenario-tabs"></div>
+      <div class="scenario-desc" id="scenario-desc"></div>
+      <div id="scenario-steps"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // ============================================================
+  // 純邏輯模組——不碰 DOM，未來可直接搬進 laravel/app/Services/ConfigMachineZoneResolver.php
+  // 對應（此處用 JS 表達同一套規則，最終落地時語言不同、規則相同）
+  // ============================================================
+  const MachineRangeLogic = (function () {
+    function normalizeText(text) {
+      return text
+        .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (ch) =>
+          String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)
+        )
+        .replace(/[～〜]/g, "~")
+        .replace(/，/g, ",")
+        .replace(/　/g, " ");
+    }
+
+    function parseSegment(rawSegment) {
+      const seg = rawSegment.trim();
+      if (seg === "") return { ok: true, codes: [] };
+
+      const rangeMatch = seg.match(/^([A-Za-z]+)(\d+)\s*~\s*([A-Za-z]+)(\d+)$/);
+      if (rangeMatch) {
+        const [, p1, n1, p2, n2] = rangeMatch;
+        if (p1.toUpperCase() !== p2.toUpperCase()) {
+          return { ok: false, raw: seg, error: `頭尾前綴不一致："${p1}" 與 "${p2}"，無法判斷是哪一組機台` };
+        }
+        const start = parseInt(n1, 10);
+        const end = parseInt(n2, 10);
+        if (end < start) {
+          return { ok: false, raw: seg, error: `範圍頭尾寫反：${p1}${n1} ~ ${p2}${n2}（結束編號小於起始編號）` };
+        }
+        const width = n1.length;
+        const codes = [];
+        for (let i = start; i <= end; i++) {
+          codes.push(p1.toUpperCase() + String(i).padStart(width, "0"));
+        }
+        return { ok: true, codes };
+      }
+
+      const singleMatch = seg.match(/^([A-Za-z]+)(\d+)$/);
+      if (singleMatch) {
+        return { ok: true, codes: [seg.toUpperCase()] };
+      }
+
+      return { ok: false, raw: seg, error: "無法辨識的格式（非「單一代碼」也非「代碼~代碼」）" };
+    }
+
+    function parseMachineRangeText(text) {
+      const normalized = normalizeText(text);
+      const segments = normalized
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== "");
+
+      const codes = [];
+      const errors = [];
+      for (const seg of segments) {
+        const result = parseSegment(seg);
+        if (result.ok) {
+          codes.push(...result.codes);
+        } else {
+          errors.push({ raw: result.raw, error: result.error });
+        }
+      }
+      return { normalized, codes: [...new Set(codes)], errors };
+    }
+
+    function resolveZone(code, zoneConfig) {
+      return zoneConfig[code] ?? null;
+    }
+
+    function machinesInZone(zoneLabel, zoneConfig) {
+      return Object.keys(zoneConfig).filter((code) => zoneConfig[code] === zoneLabel);
+    }
+
+    function resolveZonesForCodes(codes, zoneConfig) {
+      return codes.map((code) => ({ code, zone: resolveZone(code, zoneConfig) }));
+    }
+
+    return { normalizeText, parseMachineRangeText, resolveZone, machinesInZone, resolveZonesForCodes };
+  })();
+
+  // ============================================================
+  // 頁面殼層——以下才是「用完即丟」的部分：假的分區清冊、DOM 渲染、按鈕接線
+  // ============================================================
+  const ZONE_CONFIG = {};
+  for (let i = 1; i <= 13; i++) ZONE_CONFIG["C" + String(i).padStart(2, "0")] = "C區-1";
+  for (let i = 18; i <= 22; i++) ZONE_CONFIG["C" + String(i).padStart(2, "0")] = "C區-2";
+  for (let i = 1; i <= 5; i++) ZONE_CONFIG["A" + String(i).padStart(2, "0")] = "A區";
+
+  const state = {
+    raw: "",
+    normalized: null,
+    codes: null,
+    errors: null,
+    resolved: null,
+  };
+
+  function render() {
+    document.getElementById("state-raw").textContent = state.raw || "（尚未輸入）";
+    document.getElementById("free-input").value = state.raw;
+
+    document.getElementById("state-normalized").textContent =
+      state.normalized === null ? "—" : state.normalized || "（空字串）";
+
+    const codesEl = document.getElementById("state-codes");
+    if (state.codes === null) {
+      codesEl.innerHTML = '<span class="empty-hint">尚未解析</span>';
+    } else if (state.codes.length === 0) {
+      codesEl.innerHTML = '<span class="empty-hint">解析結果為空清單</span>';
+    } else {
+      codesEl.innerHTML = state.codes.map((c) => `<span class="chip">${c}</span>`).join("");
+    }
+
+    const errorsEl = document.getElementById("state-errors");
+    if (state.errors === null) {
+      errorsEl.innerHTML = '<span class="empty-hint">尚未解析</span>';
+    } else if (state.errors.length === 0) {
+      errorsEl.innerHTML = '<span class="empty-hint">沒有無法解析的片段</span>';
+    } else {
+      errorsEl.innerHTML = state.errors
+        .map((e) => `<div class="error-item">「${e.raw}」— ${e.error}</div>`)
+        .join("");
+    }
+
+    const zonesEl = document.getElementById("state-zones");
+    if (state.resolved === null) {
+      zonesEl.innerHTML = '<span class="empty-hint">尚未查詢</span>';
+    } else if (state.resolved.length === 0) {
+      zonesEl.innerHTML = '<span class="empty-hint">沒有機台代碼可查詢</span>';
+    } else {
+      const rows = state.resolved
+        .map(
+          (r) =>
+            `<tr><td>${r.code}</td><td class="${r.zone ? "zone-ok" : "zone-unmapped"}">${
+              r.zone ?? "⚠️ 未登記"
+            }</td></tr>`
+        )
+        .join("");
+      zonesEl.innerHTML = `<table><thead><tr><th>機台代碼</th><th>分區</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+  }
+
+  function setInput(text) {
+    state.raw = text;
+    state.normalized = null;
+    state.codes = null;
+    state.errors = null;
+    state.resolved = null;
+    render();
+  }
+
+  function actionNormalize() {
+    state.raw = document.getElementById("free-input").value;
+    state.normalized = MachineRangeLogic.normalizeText(state.raw);
+    state.codes = null;
+    state.errors = null;
+    state.resolved = null;
+    render();
+  }
+
+  function actionParse() {
+    state.raw = document.getElementById("free-input").value;
+    const result = MachineRangeLogic.parseMachineRangeText(state.raw);
+    state.normalized = result.normalized;
+    state.codes = result.codes;
+    state.errors = result.errors;
+    state.resolved = null;
+    render();
+  }
+
+  function actionResolve() {
+    state.raw = document.getElementById("free-input").value;
+    const result = MachineRangeLogic.parseMachineRangeText(state.raw);
+    state.normalized = result.normalized;
+    state.codes = result.codes;
+    state.errors = result.errors;
+    state.resolved = MachineRangeLogic.resolveZonesForCodes(result.codes, ZONE_CONFIG);
+    render();
+  }
+
+  function actionClear() {
+    setInput("");
+  }
+
+  // ============================================================
+  // 情境導覽
+  // ============================================================
+  const SCENARIOS = [
+    {
+      key: "happy",
+      title: "① 正常填寫",
+      desc: "生管照著慣用寫法填：兩段連續範圍，逗號分隔。這是最常見、也是唯一被明確驗證過的格式。",
+      input: "C01~C13, C18~C22",
+    },
+    {
+      key: "fullwidth",
+      title: "② 全形字元",
+      desc: "生管用中文輸入法打字，字母、數字、波浪號、逗號全部變成全形——這是自由文字欄位最常見的資料品質風險之一。看展開結果還會不會正確。",
+      input: "Ｃ０１～Ｃ１３，Ｃ１８～Ｃ２２",
+    },
+    {
+      key: "messy",
+      title: "③ 格式不整齊",
+      desc: "多餘空白、重複逗號、前後贅字——現場填寫時很難要求every次都乾淨俐落。看是不是每個片段都能各自正常解析。",
+      input: "  C01 ~ C13 ,, C18~C22 ,  ",
+    },
+    {
+      key: "reversed",
+      title: "④ 頭尾寫反",
+      desc: "生管手滑把範圍寫反了（C13~C01 而不是 C01~C13）。這種錯誤要整段擋下來，還是只擋這一段、其餘部分照常展開？",
+      input: "C13~C01, C18~C22",
+    },
+    {
+      key: "unmapped",
+      title: "⑤ 夾雜未登記機台",
+      desc: "文字裡混了一個分區清冊裡沒有的機台代碼（可能是新機台還沒登記，也可能是打錯字）。展開本身會成功，但查分區時要能清楚標示「這台不知道屬於哪一區」，而不是靜默漏掉。",
+      input: "C01~C05, X99, C18~C20",
+    },
+    {
+      key: "prefix-mismatch",
+      title: "⑥ 前後綴不一致",
+      desc: "範圍符號兩邊的字母前綴不一樣（C01~D05），這種輸入本身語意就不清楚（是要 C01~C99 加 D05，還是打錯了？），必須明確擋下來、不能悄悄展開成奇怪的結果。",
+      input: "C01~D05",
+    },
+  ];
+
+  let activeScenario = SCENARIOS[0].key;
+  let scenarioStep = 0; // 0 = 尚未載入, 1 = 已載入待解析, 2 = 已完成
+
+  function renderScenarioTabs() {
+    const tabsEl = document.getElementById("scenario-tabs");
+    tabsEl.innerHTML = SCENARIOS.map(
+      (s) =>
+        `<button class="tab ${s.key === activeScenario ? "active" : ""}" onclick="selectScenario('${s.key}')">${s.title}</button>`
+    ).join("");
+  }
+
+  function renderScenarioBody() {
+    const scenario = SCENARIOS.find((s) => s.key === activeScenario);
+    document.getElementById("scenario-desc").innerHTML =
+      `${scenario.desc}<br/>情境輸入：<code>${scenario.input}</code>`;
+
+    const stepsEl = document.getElementById("scenario-steps");
+    stepsEl.innerHTML = `
+      <div class="step">
+        <div class="step-dot ${scenarioStep >= 1 ? "done" : ""}">${scenarioStep >= 1 ? "✓" : "1"}</div>
+        <button ${scenarioStep >= 1 ? "disabled" : ""} onclick="scenarioStepLoad()">載入此情境的輸入文字</button>
+      </div>
+      <div class="step">
+        <div class="step-dot ${scenarioStep >= 2 ? "done" : ""}">${scenarioStep >= 2 ? "✓" : "2"}</div>
+        <button ${scenarioStep < 1 || scenarioStep >= 2 ? "disabled" : ""} onclick="scenarioStepRun()">執行展開 + 查詢分區</button>
+      </div>
+    `;
+  }
+
+  function selectScenario(key) {
+    activeScenario = key;
+    scenarioStep = 0;
+    renderScenarioTabs();
+    renderScenarioBody();
+  }
+
+  function scenarioStepLoad() {
+    const scenario = SCENARIOS.find((s) => s.key === activeScenario);
+    setInput(scenario.input);
+    scenarioStep = 1;
+    renderScenarioBody();
+  }
+
+  function scenarioStepRun() {
+    actionResolve();
+    scenarioStep = 2;
+    renderScenarioBody();
+  }
+
+  renderScenarioTabs();
+  renderScenarioBody();
+  render();
+</script>
+</body>
+</html>

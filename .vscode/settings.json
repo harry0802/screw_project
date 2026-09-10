@@ -3,5 +3,13 @@
     "source.fixAll.eslint": "explicit"
   },
   "eslint.validate": ["javascript", "typescript", "vue"],
-  "editor.fontFamily": "Geist Mono , 'Courier New', monospace"
+  "editor.fontFamily": "Geist Mono , 'Courier New', monospace",
+  "extensions.supportNodeGlobalNavigator": false,
+  "remote.autoForwardPorts": true,
+  "remote.portsAttributes": {
+    "8081": {
+      "label": "edge-nginx",
+      "onAutoForward": "notify"
+    }
+  }
 }

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<title>【原型・用完即丟】排班工時計算（正班/加班/跨日）</title>
+<style>
+  :root {
+    --accent: #2f6fed;
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --border: #dfe3e8;
+    --text: #1c2733;
+    --muted: #6b7684;
+    --danger: #d1453b;
+    --danger-bg: #fdecea;
+    --ok-bg: #eaf7ee;
+    --ok: #1e8e3e;
+    --warn-bg: #fff6e0;
+    --warn: #9a6b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+  .question {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 16px 18px;
+    font-size: 14px;
+    margin-bottom: 28px;
+  }
+  .question b { color: var(--accent); }
+  section { margin-bottom: 28px; }
+  h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .step-no {
+    background: var(--accent); color: #fff; width: 22px; height: 22px;
+    border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .form-field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .form-field input[type="time"], .form-field input[type="number"] {
+    width: 100%; font-family: "SFMono-Regular", Consolas, monospace; font-size: 14px;
+    padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px;
+  }
+  .checkbox-field { display: flex; align-items: center; gap: 6px; margin-top: 22px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button {
+    font-family: inherit; font-size: 13px; padding: 8px 14px; border-radius: 7px;
+    border: 1px solid var(--border); background: #fff; cursor: pointer; color: var(--text);
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { opacity: 0.9; color: #fff; }
+  button.ghost { background: transparent; }
+
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .compare-col { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .compare-col.naive { border-color: var(--danger); background: var(--danger-bg); }
+  .compare-col.robust { border-color: var(--ok); background: var(--ok-bg); }
+  .compare-col h3 { margin: 0 0 8px; font-size: 13px; }
+  .compare-col.naive h3 { color: var(--danger); }
+  .compare-col.robust h3 { color: var(--ok); }
+  .figure-row { display: flex; justify-content: space-between; font-size: 13.5px; padding: 3px 0; }
+  .figure-row b { font-family: "SFMono-Regular", Consolas, monospace; }
+  .mismatch-banner {
+    margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: 13.5px;
+    background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger);
+  }
+  .match-banner {
+    margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: 13.5px;
+    background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok);
+  }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
+    background: #fff; cursor: pointer; font-size: 13px;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab.flagged::after { content: " ⚠️"; }
+  .scenario-desc { font-size: 13.5px; color: var(--muted); margin-bottom: 12px; }
+  code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; }
+  tr.flagged td { background: var(--danger-bg); }
+  @media (max-width: 720px) { .compare-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>排班工時計算——邏輯原型（正班／加班／跨日）</h1>
+  <p class="subtitle">用完即丟的原型，不是正式功能，僅用於驗證一個問題。</p>
+
+  <div class="question">
+    <b>這個原型要回答的問題：</b>
+    <code>daily_schedules</code> 存 <code>work_start</code>/<code>work_end</code>/<code>break_minutes</code>/<code>ot_start</code>/<code>ot_end</code>，全是純 <code>TIME</code>
+    型別，沒有日期成分。已拍板決定 <code>work_end_next_day</code> 明確加一個 boolean 欄位（不用「work_end &lt; work_start」猜跨日），因為現場真的有
+    <code>19:30~次日04:00</code>、<code>16:00~次日00:30</code> 這種跨日班別。
+    <br/><br/>
+    有一個推論還沒驗證過：<b>「加班的日期偏移，直接沿用 work_end_next_day」</b>——因為 OT 一律從 <code>work_end</code> 起算、最多 +3H，理論上不會再跨第二個午夜。
+    這個原型要驗證的就是：這個推論在「正班沒跨日，但 OT 自己跨過午夜」這種情況下會不會出錯（例如手動覆寫 <code>work_end</code> 到很晚，+3H OT 推過午夜）。
+    <br/><br/>
+    左右兩欄分別用<b>「naive：沿用 work_end_next_day」</b>與<b>「robust：只看 OT 自己的起訖時間比大小」</b>兩種算法算加班工時，
+    只要兩欄數字對不上，就代表「沿用」這個推論是錯的、需要調整實作方式（而不是加新欄位——見下方情境⑦驗證結果）。
+  </div>
+
+  <section>
+    <h2><span class="step-no">1</span> 自由操作</h2>
+    <div class="panel">
+      <div class="form-grid">
+        <div class="form-field"><label>上班 work_start</label><input type="time" id="in-work-start" value="08:00"></div>
+        <div class="form-field"><label>下班 work_end</label><input type="time" id="in-work-end" value="17:00"></div>
+        <div class="checkbox-field"><input type="checkbox" id="in-work-next-day"><label for="in-work-next-day">work_end 是隔天</label></div>
+        <div class="form-field"><label>休息分鐘 break_minutes</label><input type="number" id="in-break" value="60"></div>
+        <div class="form-field"><label>加班起 ot_start</label><input type="time" id="in-ot-start" value=""></div>
+        <div class="form-field"><label>加班訖 ot_end</label><input type="time" id="in-ot-end" value=""></div>
+      </div>
+      <div class="btn-row">
+        <button class="ghost" onclick="fillOt(1)">套用 +1H 加班（起＝下班時間）</button>
+        <button class="ghost" onclick="fillOt(2)">套用 +2H 加班</button>
+        <button class="ghost" onclick="fillOt(3)">套用 +3H 加班</button>
+        <button class="ghost" onclick="clearOt()">清空加班（只算正班）</button>
+        <button class="primary" onclick="runFreePlay()">計算</button>
+      </div>
+      <div id="free-result"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step-no">2</span> 情境導覽（取自 PRD 3.1~3.3 節的真實班別組合，最後一個是防禦性邊界案例）</h2>
+    <div class="panel">
+      <div class="tabs" id="scenario-tabs"></div>
+      <div class="scenario-desc" id="scenario-desc"></div>
+      <div id="scenario-result"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step-no">3</span> 全部情境總表（一次看完所有組合，快速掃哪幾筆有出入）</h2>
+    <div class="panel">
+      <table>
+        <thead>
+          <tr><th>情境</th><th>正班時數</th><th>加班(naive)</th><th>加班(robust)</th><th>是否不一致</th></tr>
+        </thead>
+        <tbody id="summary-body"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+  // ============================================================
+  // 純邏輯模組——不碰 DOM，未來可直接搬進 composable（如 useShiftHours.ts）
+  // ============================================================
+  const ShiftHoursLogic = (function () {
+    function toMinutes(hhmm) {
+      if (!hhmm) return null;
+      const [h, m] = hhmm.split(":").map(Number);
+      return h * 60 + m;
+    }
+
+    function formatHours(hoursFloat) {
+      if (hoursFloat === null || Number.isNaN(hoursFloat)) return "—";
+      const sign = hoursFloat < 0 ? "-" : "";
+      const totalMinutes = Math.round(Math.abs(hoursFloat) * 60);
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      return `${sign}${h}h ${String(m).padStart(2, "0")}m`;
+    }
+
+    // 正班工時：work_end_next_day 明確標記，不用猜
+    function computeRegularHours({ workStart, workEnd, workEndNextDay, breakMinutes }) {
+      const startMin = toMinutes(workStart);
+      let endMin = toMinutes(workEnd);
+      if (endMin === null || startMin === null) return null;
+      if (workEndNextDay) endMin += 1440;
+      const netMinutes = endMin - startMin - (breakMinutes || 0);
+      return netMinutes / 60;
+    }
+
+    // ❌ naive：加班日期偏移「沿用」正班的 work_end_next_day，不看 OT 自己的起訖
+    function computeOtHoursNaive({ otStart, otEnd, workEndNextDay }) {
+      const startMinRaw = toMinutes(otStart);
+      const endMinRaw = toMinutes(otEnd);
+      if (startMinRaw === null || endMinRaw === null) return null;
+      const startMin = startMinRaw + (workEndNextDay ? 1440 : 0);
+      const endMin = endMinRaw + (workEndNextDay ? 1440 : 0);
+      return (endMin - startMin) / 60;
+    }
+
+    // ✅ robust：只比較 OT 自己的起訖時間，跟正班是否跨日無關
+    // 安全前提：ot_start 一律等於 work_end（緊接著下班起算），且 OT 最多 +3H，
+    // 所以「ot_end 數值 < ot_start 數值」就代表 OT 自己跨過一次午夜，加 24h 即可，不需要額外欄位。
+    function computeOtHoursRobust({ otStart, otEnd }) {
+      const startMin = toMinutes(otStart);
+      let endMin = toMinutes(otEnd);
+      if (startMin === null || endMin === null) return null;
+      if (endMin < startMin) endMin += 1440;
+      return (endMin - startMin) / 60;
+    }
+
+    return { toMinutes, formatHours, computeRegularHours, computeOtHoursNaive, computeOtHoursRobust };
+  })();
+
+  // ============================================================
+  // 頁面殼層——以下才是「用完即丟」的部分
+  // ============================================================
+  function renderBreakdown(containerEl, input) {
+    const regular = ShiftHoursLogic.computeRegularHours(input);
+    const otNaive = input.otStart ? ShiftHoursLogic.computeOtHoursNaive(input) : 0;
+    const otRobust = input.otStart ? ShiftHoursLogic.computeOtHoursRobust(input) : 0;
+    const totalNaive = (regular ?? 0) + (otNaive ?? 0);
+    const totalRobust = (regular ?? 0) + (otRobust ?? 0);
+    const mismatch = Math.abs((otNaive ?? 0) - (otRobust ?? 0)) > 0.001;
+
+    containerEl.innerHTML = `
+      <div class="compare-grid">
+        <div class="compare-col naive">
+          <h3>❌ naive（加班沿用 work_end_next_day）</h3>
+          <div class="figure-row"><span>正班</span><b>${ShiftHoursLogic.formatHours(regular)}</b></div>
+          <div class="figure-row"><span>加班</span><b>${ShiftHoursLogic.formatHours(otNaive)}</b></div>
+          <div class="figure-row"><span>總計</span><b>${ShiftHoursLogic.formatHours(totalNaive)}</b></div>
+        </div>
+        <div class="compare-col robust">
+          <h3>✅ robust（加班只看自己的起訖）</h3>
+          <div class="figure-row"><span>正班</span><b>${ShiftHoursLogic.formatHours(regular)}</b></div>
+          <div class="figure-row"><span>加班</span><b>${ShiftHoursLogic.formatHours(otRobust)}</b></div>
+          <div class="figure-row"><span>總計</span><b>${ShiftHoursLogic.formatHours(totalRobust)}</b></div>
+        </div>
+      </div>
+      ${
+        mismatch
+          ? `<div class="mismatch-banner">⚠️ 兩種算法結果不同！naive 算出 ${ShiftHoursLogic.formatHours(otNaive)}，robust 算出 ${ShiftHoursLogic.formatHours(otRobust)}——「沿用 work_end_next_day」在這個組合下是錯的。</div>`
+          : `<div class="match-banner">✓ 兩種算法結果一致，這個組合下「沿用」推論沒有出錯。</div>`
+      }
+    `;
+    return { regular, otNaive, otRobust, mismatch };
+  }
+
+  function fillOt(hours) {
+    const workEnd = document.getElementById("in-work-end").value;
+    const workEndNextDay = document.getElementById("in-work-next-day").checked;
+    if (!workEnd) return;
+    const startMin = ShiftHoursLogic.toMinutes(workEnd);
+    let endMin = startMin + hours * 60;
+    // 這裡刻意用「robust」規則產生正確的 ot_end 值（模擬系統自動預填的正確行為）
+    const wrapped = endMin >= 1440 ? endMin - 1440 : endMin;
+    document.getElementById("in-ot-start").value = workEnd;
+    document.getElementById("in-ot-end").value =
+      String(Math.floor(wrapped / 60)).padStart(2, "0") + ":" + String(wrapped % 60).padStart(2, "0");
+  }
+
+  function clearOt() {
+    document.getElementById("in-ot-start").value = "";
+    document.getElementById("in-ot-end").value = "";
+  }
+
+  function runFreePlay() {
+    const input = {
+      workStart: document.getElementById("in-work-start").value,
+      workEnd: document.getElementById("in-work-end").value,
+      workEndNextDay: document.getElementById("in-work-next-day").checked,
+      breakMinutes: Number(document.getElementById("in-break").value || 0),
+      otStart: document.getElementById("in-ot-start").value,
+      otEnd: document.getElementById("in-ot-end").value,
+    };
+    renderBreakdown(document.getElementById("free-result"), input);
+  }
+
+  // ============================================================
+  // 情境（取自 PRD 3.1~3.3 節真實班別組合 + 1 個防禦性邊界案例）
+  // ============================================================
+  const SCENARIOS = [
+    {
+      key: "s1",
+      title: "① 打頭課日班（無加班）",
+      desc: "07:30~16:00，休息30分，最常見的日班預設值，不加班。",
+      input: { workStart: "07:30", workEnd: "16:00", workEndNextDay: false, breakMinutes: 30, otStart: "", otEnd: "" },
+    },
+    {
+      key: "s2",
+      title: "② 打頭課日班 60 分休息 +3H",
+      desc: "08:00~17:00，唯一 1 小時休息的組合，+3H 加班（17:00~20:00）。",
+      input: { workStart: "08:00", workEnd: "17:00", workEndNextDay: false, breakMinutes: 60, otStart: "17:00", otEnd: "20:00" },
+    },
+    {
+      key: "s3",
+      title: "③ 打頭課夜班跨日 +3H",
+      desc: "19:30~次日04:00，休息30分，+3H 加班（04:00~07:00，仍在隔天內，沒有再跨第二個午夜）。",
+      input: { workStart: "19:30", workEnd: "04:00", workEndNextDay: true, breakMinutes: 30, otStart: "04:00", otEnd: "07:00" },
+    },
+    {
+      key: "s4",
+      title: "④ 打頭課夜班跨日 +2H（跨更晚的下班點）",
+      desc: "16:00~次日00:30，休息30分，+2H 加班（00:30~02:30）。",
+      input: { workStart: "16:00", workEnd: "00:30", workEndNextDay: true, breakMinutes: 30, otStart: "00:30", otEnd: "02:30" },
+    },
+    {
+      key: "s5",
+      title: "⑤ 夾尾割尾課日班 60分休息 +2H",
+      desc: "08:00~17:00，休息60分，+2H 加班（17:00~19:00）。",
+      input: { workStart: "08:00", workEnd: "17:00", workEndNextDay: false, breakMinutes: 60, otStart: "17:00", otEnd: "19:00" },
+    },
+    {
+      key: "s6",
+      title: "⑥ 輾牙課夜班跨日 +3H",
+      desc: "19:30~次日04:00，休息30分，+3H 加班（04:00~07:00）。",
+      input: { workStart: "19:30", workEnd: "04:00", workEndNextDay: true, breakMinutes: 30, otStart: "04:00", otEnd: "07:00" },
+    },
+    {
+      key: "s7",
+      title: "⚠️ ⑦ 邊界案例：正班沒跨日，但加班自己跨了午夜",
+      desc: "手動覆寫下班時間到 23:00（work_end_next_day 仍是 false，因為 23:00 本身沒跨日），+3H 加班變成 23:00~02:00（次日）。這種手動覆寫在 daily_schedules 的設計裡是被允許的（work_start/work_end 可自由覆寫），所以不是純假設情境。",
+      input: { workStart: "08:00", workEnd: "23:00", workEndNextDay: false, breakMinutes: 30, otStart: "23:00", otEnd: "02:00" },
+      flagged: true,
+    },
+  ];
+
+  let activeScenario = SCENARIOS[0].key;
+
+  function renderScenarioTabs() {
+    document.getElementById("scenario-tabs").innerHTML = SCENARIOS.map(
+      (s) => `<button class="tab ${s.key === activeScenario ? "active" : ""} ${s.flagged ? "flagged" : ""}" onclick="selectScenario('${s.key}')">${s.title}</button>`
+    ).join("");
+  }
+
+  function renderScenarioBody() {
+    const scenario = SCENARIOS.find((s) => s.key === activeScenario);
+    document.getElementById("scenario-desc").textContent = scenario.desc;
+    renderBreakdown(document.getElementById("scenario-result"), scenario.input);
+  }
+
+  function selectScenario(key) {
+    activeScenario = key;
+    renderScenarioTabs();
+    renderScenarioBody();
+  }
+
+  function renderSummary() {
+    const rows = SCENARIOS.map((s) => {
+      const regular = ShiftHoursLogic.computeRegularHours(s.input);
+      const otNaive = s.input.otStart ? ShiftHoursLogic.computeOtHoursNaive(s.input) : 0;
+      const otRobust = s.input.otStart ? ShiftHoursLogic.computeOtHoursRobust(s.input) : 0;
+      const mismatch = Math.abs(otNaive - otRobust) > 0.001;
+      return `<tr class="${mismatch ? "flagged" : ""}">
+        <td>${s.title}</td>
+        <td>${ShiftHoursLogic.formatHours(regular)}</td>
+        <td>${ShiftHoursLogic.formatHours(otNaive)}</td>
+        <td>${ShiftHoursLogic.formatHours(otRobust)}</td>
+        <td>${mismatch ? "⚠️ 不一致" : "✓ 一致"}</td>
+      </tr>`;
+    }).join("");
+    document.getElementById("summary-body").innerHTML = rows;
+  }
+
+  renderScenarioTabs();
+  renderScenarioBody();
+  renderSummary();
+</script>
+</body>
+</html>
