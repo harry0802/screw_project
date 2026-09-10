@@ -27,7 +27,7 @@ globs: ["**/*.vue", "**/*.ts", "**/*.js"]
 
 ## 函數複雜度
 
-單函數 ≤30 行，巢狀 ≤3 層。業務閾值一律具名常數，禁魔術數字（規則見 `.claude/rules/constants-and-magic-values.md`）。
+原則上單函數 ≤30 行、巢狀 ≤3 層；邏輯單一、拆分只會降低可讀性時不必硬拆。業務閾值一律具名常數，禁魔術數字（規則見 `.claude/rules/constants-and-magic-values.md`）。
 
 ## 註解
 

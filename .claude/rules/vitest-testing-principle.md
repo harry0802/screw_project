@@ -35,63 +35,9 @@
 - 這個斷言失敗,是否必然代表「使用者/呼叫者得到的承諾」被打破?
 - 若同事把內部實作全部重寫但外部行為不變,這個斷言還會過嗎?→ 不會就重寫斷言。
 
-## Canonical Examples
-
-```ts
-// ❌ 綁定實作,重構即壞
-test("checkout 應調用 calculateAlgorithmA", () => {
-  const cart = new ShoppingCart();
-  const spy = vi.spyOn(cart, "calculateAlgorithmA");
-  cart.checkout();
-  expect(spy).toHaveBeenCalled();
-});
-
-// ✅ 鎖定意圖:滿千折百
-test("當購物車滿千時,應正確折抵百元", () => {
-  // Arrange
-  const cart = new ShoppingCart();
-  cart.addItem({ name: "高級鍵盤", price: 1200 });
-
-  // Act
-  const finalPrice = cart.getFinalPrice();
-
-  // Assert
-  expect(finalPrice).toBe(1100);
-});
-```
-
-```ts
-// ✅ 邊界隔離 + 異常情境 (MSW)
-import { http, HttpResponse } from "msw";
-import { server } from "./mocks/server";
-
-it("fetches the user by id", async () => {
-  // Arrange (MSW handler 已於 setup 定義)
-
-  // Act
-  const user = await fetchUser("abc-123");
-
-  // Assert
-  expect(user).toEqual({ name: "Cody" });
-});
-
-it("伺服器 500 時應回傳友善錯誤", async () => {
-  // Arrange
-  server.use(http.get("https://example.com/user", () => HttpResponse.json(null, { status: 500 })));
-
-  // Act & Assert
-  await expect(fetchUser("abc-123")).rejects.toThrow("無法取得使用者資料");
-});
-```
-
 ## Failure Triage
 
-測試紅燈時的處理順序:
-
-1. 讀 Assertion → 確認測試描述的意圖是否仍是正確的商業需求。
-2. 意圖正確 → 修實作,直到綠燈。
-3. 意圖已變更(產品需求改了)→ 更新測試以反映新意圖,並在 commit message 註明。
-4. 測試因外部環境(網路、時間)失敗 → 這是邊界洩漏,補上 mock,不是重跑到過。
+測試紅燈時:先判斷意圖是否仍是正確的商業需求。意圖正確 → 修實作到綠燈;意圖已變更 → 更新測試並在 commit message 註明;因外部環境(網路、時間)失敗 → 這是邊界洩漏,補 mock,不是重跑到過。
 
 ## Quick Reference
 
