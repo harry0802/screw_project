@@ -1,0 +1,181 @@
+// 廠區排班表電子化系統 — 資料庫架構（DBML，可直接貼進 https://dbdiagram.io）
+// 對應 PRD v1.14 第 8.3 節，11 張新表，全部建在既有 webapp（Oracle）資料庫
+// webapp.USERS 是既有表（本系統不新建 employees），此處以唯讀參照表呈現，只列排班系統會用到的欄位
+
+Project staff_schedule {
+  database_type: 'Oracle'
+  note: '廠區排班表電子化系統 — 11 張新表（主檔5＋交易3＋範本3），皆建在既有 webapp 資料庫。不建 machines / system_users / schedule_audit_logs（見 PRD 附錄）。範本(Template)是 v1.12 新增，對應「另存為範本、下次匯入套用」需求，見 PRD 4.8。'
+}
+
+// ========== 既有表（唯讀參照，非本次新建） ==========
+
+Table USERS {
+  ID int [pk]
+  CODE varchar
+  DEPARTMENT_ID varchar [note: '選人搜尋的預設篩選欄位，見下方 Note 的兩種搜尋模式']
+  NAME varchar
+  JOB_ID varchar
+
+  Note: '既有 webapp.USERS，hr.Employee 的同步快照。本系統不新建 employees 表，daily_schedules/attendance_exceptions 直接 FK 到這裡。不建常用人員/Quick Picks 相關表（見 PRD 4.7，v1.11 已廢除該規劃）。排班選人改為同一支查詢的兩種模式：①預設帶 WHERE DEPARTMENT_ID=:department_id ②切換「跨課搜尋」拿掉此條件對全體 USERS 打字搜尋，涵蓋臨時插人/跨課支援。'
+}
+
+// ========== 主檔（5張） ==========
+
+Table departments {
+  id int [pk, increment]
+  code varchar [unique, note: '直接沿用 hr.Department.Code：B210/B220/B230，僅3筆，migration/seeder 寫死']
+  name varchar
+  status varchar
+  hr_org_code varchar [note: '供未來報表對照 HR 組織代碼']
+
+  Note: '打頭課 / 夾尾與割尾課 / 輾牙課'
+}
+
+Table zones {
+  id int [pk, increment]
+  department_id int [ref: > departments.id]
+  code varchar
+  name varchar
+  status varchar
+  hr_org_code varchar [note: '可為空；割尾區可填 hr.Department 的 B221-01，見 ADR-0001']
+  machine_range_text varchar [note: '如 "C01~C13, C18~C22"，可非連續，後台人工維護；已知限制與未來方向見 ADR-0002']
+  machine_count int
+
+  Note: '課別底下的機台分組，排班的實際指派單位（夾尾區/割尾區/A區/E區/AT~ET區...）。不逐機台建主檔（見 PRD 第2、4.1節）。'
+}
+
+Table roles {
+  id int [pk, increment]
+  title varchar [note: '技師/助手/半技師/學習技師/培訓半技師']
+  status varchar [note: '軟停用用，不硬刪除——daily_schedules.role_id_snapshot 有FK指向歷史紀錄']
+  sort_order int
+
+  Note: '獨立新建，hr.Job/USERS.JOB_NAME 無完整對應。不建 employee_role_assignments，預設職級改查 daily_schedules.role_id_snapshot 最近一筆。開放後台 CRUD（見 PRD 4.4）。'
+}
+
+Table shift_presets {
+  id int [pk, increment]
+  department_id int [ref: > departments.id]
+  shift_type varchar [note: '日班/夜班']
+  work_start time
+  work_end time
+  break_minutes int [default: 30, note: '唯一例外 08:00~17:00 該組合設為 60']
+  work_end_next_day boolean [default: false, note: '夜班預設值跨日（如19:30~次日04:00），明確標記，不用 work_end<work_start 猜（見 plans/prototypes/shift-hours-calculator.logic-prototype.html 驗證結論）']
+  label varchar
+  is_default boolean
+  status varchar [note: '軟停用用，不硬刪除——daily_schedules 沒有直接FK到preset，但歷史紀錄的班別是複製當時的preset值，停用不影響既有排班']
+  sort_order int
+
+  Note: '三課各自的日班/夜班選項下拉來源，選取後預填但可自由覆寫（見 PRD 4.2）。開放後台 CRUD（見 PRD 4.2 v1.13補充），現場可自行調整/新增時間組合，不用工程師改資料庫。'
+}
+
+Table task_tags {
+  id int [pk, increment]
+  department_id int [ref: > departments.id]
+  name varchar
+  category varchar [note: '機動支援/加工任務/兼任...']
+  status varchar
+
+  Note: '可複選標籤，取代備註欄裡可歸類的機動任務描述（見 PRD 4.5）。'
+}
+
+// ========== 交易資料（3張） ==========
+
+Table daily_schedules {
+  id int [pk, increment]
+  schedule_date date
+  department_id int [ref: > departments.id]
+  zone_id int [ref: > zones.id, note: '以 Zone(機台群組)為排班單位，不設 machine_id；同一 zone_id 當天可有多筆(多人)紀錄']
+  user_id int [ref: > USERS.ID, note: '不新建 employees 表，見 PRD 4.4；刻意不限制 user_id 所屬 DEPARTMENT_ID 必須等於本筆 department_id，讓跨課搜尋選人（見 USERS 表 Note、PRD 4.7）不受阻擋']
+  role_id_snapshot int [ref: > roles.id]
+  shift_type varchar
+  work_start time [note: '由 preset 預填，可手動覆寫']
+  work_end time
+  work_end_next_day boolean [default: false, note: '明確標記 work_end 是否跨日（如19:30~次日04:00），不用數值比大小猜測。由 shift_presets 預填，可覆寫']
+  break_minutes int
+  ot_start time [note: '恆等於 work_end，緊接下班起算']
+  ot_end time
+  zone_snapshot varchar [note: '當時的區域名稱快照']
+  machine_range_snapshot varchar [note: '當時實際涵蓋機台號碼快照，可非連續']
+  machine_count_snapshot int [note: '當時機台數']
+  note varchar [note: '補充說明，自由文字、選填，承接無法窮舉成標籤的細節（見 PRD 4.5）']
+  created_by int [ref: > USERS.ID]
+  updated_by int [ref: > USERS.ID]
+  created_at timestamp
+  updated_at timestamp
+
+  Note: '核心交易表。工時為顯示用途、不落地存欄位（HR系統另外負責薪資結算，見PRD 4.3）：正班工時 = (work_end - work_start，work_end_next_day為真則+24h) - break_minutes/60；加班工時「不可沿用 work_end_next_day」，須獨立比較 ot_end 與 ot_start 數值（ot_end < ot_start 代表加班自己跨了一次午夜，+24h即可，安全前提是 ot_start 恆等於 work_end 且加班最多+3H）——此推論已用原型驗證，見 plans/prototypes/shift-hours-calculator.logic-prototype.html（原型索引見PRD 4.11）。加班/工時計算全部為前端純函數，不呼叫後端（v1.14修正，原規劃由後端OvertimeCalculator算，與此矛盾已移除）。加班時段不扣休息。不做 schedule_audit_logs，updated_by/updated_at 已夠用。與 attendance_exceptions／同zone同人重複排班僅警告不阻擋，見PRD 4.10。'
+}
+
+Table schedule_task_tags {
+  schedule_id int [ref: > daily_schedules.id]
+  task_tag_id int [ref: > task_tags.id]
+
+  indexes {
+    (schedule_id, task_tag_id) [pk]
+  }
+
+  Note: '多對多 pivot table，供依標籤統計（如「本月機動支援夾尾的總人次」）。'
+}
+
+Table attendance_exceptions {
+  id int [pk, increment]
+  start_date date [note: '單日情境 start_date=end_date（v1.14 改用區間取代單一 exception_date，見PRD 4.6）']
+  end_date date
+  user_id int [ref: > USERS.ID]
+  department_id int [ref: > departments.id]
+  exception_type varchar [note: '請假/返鄉/跨課支援/其他']
+  target_department_id int [ref: > departments.id, note: '跨課支援時的目標課別']
+  remark varchar
+  status varchar
+  approved_by int [ref: > USERS.ID]
+
+  Note: '請假、返鄉、跨課支援等非標準排班行為，獨立於 daily_schedules 之外登錄（見 PRD 4.6）。查詢某天是否有人請假：WHERE :date BETWEEN start_date AND end_date。與 daily_schedules 的衝突僅警告不阻擋，見PRD 4.10。'
+}
+
+// ========== 範本（3張，v1.12 新增） ==========
+// 對應「生管/廠務主動另存一套排班設定，下次直接匯入再微調」需求（見 PRD 4.8）。
+// 跟 4.7 的部門/區域搜尋不同：這裡存的是明確、主管主動建立、要長期保留的設定，不是查歷史紀錄現算，所以值得開表存，不是查詢能取代的。
+
+Table schedule_templates {
+  id int [pk, increment]
+  department_id int [ref: > departments.id, note: '權威欄位——範本鎖定單一課別，應用層驗證所有 items 的 zone 必須屬於這個課別，不允許跨課別混合範本']
+  name varchar [note: '主管自訂名稱，如「夏季日班標準配置」「產能吃緊配置」']
+  status varchar [note: 'active/archived，軟停用不刪除，避免已用過的匯入紀錄失去對照']
+  last_used_at timestamp [note: 'v1.14新增，每次匯入套用時更新，供後台依最近使用排序/清理，見PRD 4.8']
+  usage_count int [default: 0, note: 'v1.14新增，每次匯入套用時+1']
+  created_by int [ref: > USERS.ID]
+  created_at timestamp
+  updated_at timestamp
+
+  Note: '範本主體，一個範本代表一整套「Zone×人員×班別」的配置骨架，不綁定特定日期。匯入套用時才指定目標日期。可編輯，編輯只影響「以後匯入」的結果，不回溯影響歷史已匯入的 daily_schedules（同快照設計精神）。'
+}
+
+Table schedule_template_items {
+  id int [pk, increment]
+  template_id int [ref: > schedule_templates.id]
+  zone_id int [ref: > zones.id]
+  user_id int [ref: > USERS.ID, note: '可為空——範本可以是「精確複製具體的人」，也可以是「只描述角色/班別骨架，匯入時才選人」，兩種用法都成立']
+  role_id int [ref: > roles.id]
+  shift_type varchar
+  work_start time
+  work_end time
+  work_end_next_day boolean [default: false, note: '同 daily_schedules，明確標記跨日，不用數值比大小猜']
+  break_minutes int
+  ot_start time
+  ot_end time
+  note varchar
+
+  Note: '範本裡的每一列，欄位對齊 daily_schedules 可複製的部分。刻意不存 zone_snapshot/machine_range_snapshot 等快照欄位——匯入套用當下才向 zones 主檔重新查詢現在的值寫入新的 daily_schedules，避免範本存了過期的快照文字（見 schedule_templates 頂部說明）。匯入時 UI 預設全勾選、可取消勾選部分項目，不用整包匯入。'
+}
+
+Table schedule_template_task_tags {
+  template_item_id int [ref: > schedule_template_items.id]
+  task_tag_id int [ref: > task_tags.id]
+
+  indexes {
+    (template_item_id, task_tag_id) [pk]
+  }
+
+  Note: '範本項目對應的任務標籤，結構對齊 schedule_task_tags，匯入套用時一併複製到新產生的 daily_schedules 對應標籤。'
+}

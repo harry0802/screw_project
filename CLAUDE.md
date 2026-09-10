@@ -6,6 +6,7 @@
 @.claude/rules/composable-design-patterns.md
 @.claude/rules/vue-style-guide.md
 @.claude/rules/vitest-testing-principle.md
+@.claude/rules/feature-slice-architecture.md
 
 ## Agent skills
 

@@ -23,3 +23,6 @@ DEVLOG.md
 VERIFICATION.md
 wip-issue-report.md
 audit/
+
+# 暫存垃圾檔案（截圖、複製檔、scratch），不追蹤
+/tmp/

@@ -7,6 +7,8 @@ services:
       APP_USER_PASSWORD: ${WEBAPP_DB_APP_PASSWORD:?請在 .env.docker 設定 WEBAPP_DB_APP_PASSWORD}
     volumes:
       - webapp_db_data:/opt/oracle/oradata
+    ports:
+      - "1521:1521"   # 開給本機 DBeaver 連線用，僅 local sandbox 帳密（見 .env）
     networks:
       - devnet
     healthcheck:

@@ -16,7 +16,15 @@ const maxIterations = Number(process.argv[3]) || 3;
 
 await run({
   agent: claudeCode("claude-sonnet-5", { effort: "medium" }),
-  sandbox: docker(),
+  sandbox: docker({
+    // Docker-outside-of-Docker: bind-mount the host's socket so the agent can
+    // drive `docker compose` for the `webapp` (Oracle Free) sandbox without
+    // needing its own PHP/Composer/Oracle-client toolchain — see
+    // docker-compose.yml's `docker-webapp-db`/`laravel-app` services and
+    // README.md "DB 連線策略". `docker`/CLI is installed in .sandcastle/Dockerfile.
+    mounts: [{ hostPath: "/var/run/docker.sock", sandboxPath: "/var/run/docker.sock" }],
+    groups: ["docker"],
+  }),
   promptFile: "./.sandcastle/prompt.md",
   promptArgs: {
     TARGET_ISSUE: targetIssue,
