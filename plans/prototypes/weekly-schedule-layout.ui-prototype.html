@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<title>【原型・用完即丟】週表版面 3 種佈局比較</title>
+<!--
+  問題：週表（Zone×星期＋異常出勤）版面該長怎樣？三種結構不同的變體，用 ?variant=A/B/C 切換，
+  跟前一個邏輯原型（weekly-schedule-sheet.logic-prototype.html）共用同一組假資料，
+  但這裡只驗證「版面結構」，不做原地編輯——挑完版面再回頭套到正式邏輯上。
+-->
+<style>
+  :root {
+    --accent: #5a7561;
+    --accent-soft: #eef2ee;
+    --bg: #fafaf9;
+    --panel: #ffffff;
+    --border: #e7e5e4;
+    --text: #292524;
+    --muted: #78716c;
+    --leave-bg: #fdecea; --leave: #d1453b;
+    --hometown-bg: #eef2ee; --hometown: #5a7561;
+    --support-bg: #fff6e0; --support: #9a6b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 20px 120px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); font-size: 13.5px; margin: 0 0 22px; }
+  .chip { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-weight:600; margin-left:6px; }
+
+  /* ---------- switcher bar ---------- */
+  .switcher {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    background: #1c1a18; color: #fff; border-radius: 999px; padding: 8px 6px 8px 8px;
+    display: flex; align-items: center; gap: 4px; box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    font-size: 13px; z-index: 999;
+  }
+  .switcher button {
+    width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(255,255,255,0.12);
+    color: #fff; cursor: pointer; font-size: 14px; display:flex; align-items:center; justify-content:center;
+  }
+  .switcher button:hover { background: rgba(255,255,255,0.24); }
+  .switcher .label { padding: 0 12px; white-space: nowrap; }
+  .switcher .label b { color: #cfe3d4; }
+
+  /* ================= Variant A: 大表格（Zone × 星期） ================= */
+  #v-A .week-table { width:100%; border-collapse: collapse; table-layout: fixed; background:var(--panel); border-radius:10px; overflow:hidden; }
+  #v-A .week-table th, #v-A .week-table td { border:1px solid var(--border); padding:10px; font-size:13px; vertical-align:top; }
+  #v-A .week-table th { background:#f5f5f4; color:var(--muted); font-size:12px; text-transform:uppercase; }
+  #v-A .zone-col { width:110px; background:#fafaf9; font-weight:600; }
+  #v-A .cell-person { font-weight:600; } #v-A .cell-shift { color:var(--muted); font-size:12px; }
+  #v-A .cell-empty { color:#a8a29e; font-style:italic; font-size:12px; }
+  #v-A .exceptions { margin-top:18px; }
+  #v-A .exceptions-title { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; margin-bottom:8px; }
+  #v-A .exc-row { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:6px; margin-bottom:6px; font-size:13.5px; }
+  #v-A .exc-row.leave { background:var(--leave-bg); color:var(--leave); }
+  #v-A .exc-row.hometown { background:var(--hometown-bg); color:var(--hometown); }
+  #v-A .exc-row.support { background:var(--support-bg); color:var(--support); }
+  #v-A .exc-badge { font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(0,0,0,0.08); font-weight:600; }
+
+  /* ================= Variant B: 側欄 Zone 清單 + 卡片 ================= */
+  #v-B { display:flex; gap:20px; align-items:flex-start; }
+  #v-B .sidebar { width:180px; flex-shrink:0; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px; }
+  #v-B .zone-item { padding:10px 12px; border-radius:8px; cursor:pointer; font-size:13.5px; font-weight:600; margin-bottom:4px; }
+  #v-B .zone-item.active { background:var(--accent); color:#fff; }
+  #v-B .zone-item:not(.active):hover { background:var(--accent-soft); }
+  #v-B .main { flex:1; }
+  #v-B .exc-banner { display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--support); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:13px; cursor:pointer; }
+  #v-B .exc-banner b { color:var(--text); }
+  #v-B .exc-detail { display:none; margin-top:8px; }
+  #v-B .exc-banner.open + .exc-detail { display:block; }
+  #v-B .day-cards { display:grid; grid-template-columns: repeat(5, 1fr); gap:10px; }
+  #v-B .day-card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px; min-height:96px; }
+  #v-B .day-card .day-name { font-size:11px; text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  #v-B .day-card .cell-person { font-weight:600; font-size:13.5px; }
+  #v-B .day-card .cell-shift { color:var(--muted); font-size:12px; margin-top:2px; }
+  #v-B .day-card .cell-empty { color:#a8a29e; font-style:italic; font-size:12px; }
+  #v-B .exc-row { display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:6px; margin-bottom:4px; font-size:13px; }
+  #v-B .exc-row.leave { background:var(--leave-bg); color:var(--leave); }
+  #v-B .exc-row.hometown { background:var(--hometown-bg); color:var(--hometown); }
+  #v-B .exc-row.support { background:var(--support-bg); color:var(--support); }
+
+  /* ================= Variant C: 看板欄（星期）＋上方時間軸 ================= */
+  #v-C .timeline { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:18px; }
+  #v-C .timeline-title { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; margin-bottom:10px; }
+  #v-C .timeline-track { display:flex; gap:6px; }
+  #v-C .timeline-day { flex:1; text-align:center; font-size:11px; color:var(--muted); padding-bottom:6px; border-bottom:2px solid var(--border); }
+  #v-C .timeline-bars { position:relative; height:34px; margin-top:8px; }
+  #v-C .timeline-bar { position:absolute; top:0; height:26px; border-radius:6px; font-size:11px; color:#fff; display:flex; align-items:center; padding:0 8px; white-space:nowrap; overflow:hidden; }
+  #v-C .timeline-bar.leave { background:var(--leave); }
+  #v-C .timeline-bar.hometown { background:var(--hometown); }
+  #v-C .timeline-bar.support { background:var(--support); }
+  #v-C .board { display:grid; grid-template-columns: repeat(5, 1fr); gap:12px; }
+  #v-C .board-col { background:#f5f5f4; border-radius:10px; padding:10px; min-height:200px; }
+  #v-C .board-col .col-title { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:8px; text-align:center; }
+  #v-C .person-card { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  #v-C .person-card .cell-person { font-weight:600; font-size:13px; }
+  #v-C .person-card .cell-shift { color:var(--muted); font-size:11.5px; margin:2px 0 6px; }
+  #v-C .zone-tag { display:inline-block; font-size:10.5px; padding:1px 7px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  #v-C .board-col .cell-empty { color:#a8a29e; font-style:italic; font-size:12px; text-align:center; padding:14px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>週表版面比較<span class="chip" id="variant-name"></span></h1>
+  <p class="subtitle">用完即丟的版面原型，三種結構不同的呈現方式，切換看哪個順眼、資訊找得到。</p>
+
+  <div id="v-A" style="display:none"></div>
+  <div id="v-B" style="display:none"></div>
+  <div id="v-C" style="display:none"></div>
+</div>
+
+<div class="switcher">
+  <button onclick="cycle(-1)" aria-label="上一個">←</button>
+  <span class="label" id="switcher-label"></span>
+  <button onclick="cycle(1)" aria-label="下一個">→</button>
+</div>
+
+<script>
+  // ---- 共用假資料（跟邏輯原型的「③手動新增請假／返鄉」情境同一組） ----
+  const WEEKDAYS = ["一", "二", "三", "四", "五"];
+  const ZONES = [
+    { zoneName: "夾尾區", cells: { 一: {person:"林榮吉", shiftLabel:"日班 07:30~16:00"}, 二: {person:"林榮吉", shiftLabel:"日班 07:30~16:00"}, 三: null, 四: null, 五: {person:"阮庭勝", shiftLabel:"日班 08:00~17:00"} } },
+    { zoneName: "割尾區", cells: { 一: {person:"卡羅", shiftLabel:"日班 08:00~17:00"}, 二: null, 三: {person:"潘建民", shiftLabel:"夜班 16:00~24:00"}, 四: {person:"潘建民", shiftLabel:"夜班 16:00~24:00"}, 五: null } },
+  ];
+  const EXCEPTIONS = [
+    { person:"潘建民", type:"請假", dateRange:"9/8~9/9", styleClass:"leave" },
+    { person:"卡羅", type:"返鄉", dateRange:"9/10~9/18", styleClass:"hometown" },
+    { person:"阮庭勝", type:"跨課支援", dateRange:"9/11（支援打頭課）", styleClass:"support" },
+  ];
+
+  function esc(s) { return String(s ?? ""); }
+
+  // ================= Variant A: 大表格 =================
+  function renderA(el) {
+    const head = WEEKDAYS.map(d => `<th>週${d}</th>`).join("");
+    const rows = ZONES.map(z => {
+      const cells = WEEKDAYS.map(d => {
+        const c = z.cells[d];
+        return `<td>${c ? `<div class="cell-person">${esc(c.person)}</div><div class="cell-shift">${esc(c.shiftLabel)}</div>` : `<span class="cell-empty">未排班</span>`}</td>`;
+      }).join("");
+      return `<tr><td class="zone-col">${esc(z.zoneName)}</td>${cells}</tr>`;
+    }).join("");
+    const excRows = EXCEPTIONS.map(e => `
+      <div class="exc-row ${e.styleClass}">
+        <span class="exc-badge">${esc(e.type)}</span><span>${esc(e.person)}</span>
+        <span style="color:var(--muted);font-size:12px;">${esc(e.dateRange)}</span>
+      </div>`).join("");
+    el.innerHTML = `
+      <table class="week-table">
+        <thead><tr><th class="zone-col">Zone</th>${head}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="exceptions">
+        <div class="exceptions-title">異常出勤——固定在表格最下面</div>
+        ${excRows}
+      </div>`;
+  }
+
+  // ================= Variant B: 側欄 Zone + 每日卡片 =================
+  let activeZoneIdx = 0;
+  let excBannerOpen = false;
+  function renderB(el) {
+    const zoneList = ZONES.map((z, i) => `<div class="zone-item ${i===activeZoneIdx?'active':''}" onclick="selectZone(${i})">${esc(z.zoneName)}</div>`).join("");
+    const zone = ZONES[activeZoneIdx];
+    const dayCards = WEEKDAYS.map(d => {
+      const c = zone.cells[d];
+      return `<div class="day-card">
+        <div class="day-name">週${d}</div>
+        ${c ? `<div class="cell-person">${esc(c.person)}</div><div class="cell-shift">${esc(c.shiftLabel)}</div>` : `<span class="cell-empty">未排班</span>`}
+      </div>`;
+    }).join("");
+    const excDetail = EXCEPTIONS.map(e => `
+      <div class="exc-row ${e.styleClass}">
+        <span>${esc(e.type)}</span><span>${esc(e.person)}</span>
+        <span style="color:var(--muted);font-size:12px;">${esc(e.dateRange)}</span>
+      </div>`).join("");
+    el.innerHTML = `
+      <div class="sidebar">${zoneList}</div>
+      <div class="main">
+        <div class="exc-banner ${excBannerOpen?'open':''}" onclick="toggleExcBanner()">
+          <b>⚠ ${EXCEPTIONS.length} 筆異常出勤</b> 本週有請假／返鄉／跨課支援，點看詳情
+        </div>
+        <div class="exc-detail">${excDetail}</div>
+        <div class="day-cards">${dayCards}</div>
+      </div>`;
+  }
+  function selectZone(i) { activeZoneIdx = i; renderCurrent(); }
+  function toggleExcBanner() { excBannerOpen = !excBannerOpen; renderCurrent(); }
+
+  // ================= Variant C: 看板（星期欄）＋ 上方時間軸 =================
+  function renderC(el) {
+    const dayHeads = WEEKDAYS.map(d => `<div class="timeline-day">週${d}</div>`).join("");
+    // 簡化：依 dateRange 的起始工作日概略定位 bar（原型示意，非精確排程計算）
+    const barPositions = { leave: 3, hometown: 4, support: 4 };
+    const bars = EXCEPTIONS.map((e, i) => {
+      const startCol = { leave: 3, hometown: 4, support: 4 }[e.styleClass] ?? 0;
+      const span = e.styleClass === "hometown" ? 2 : 1;
+      const left = (startCol / 5) * 100;
+      const width = (span / 5) * 100;
+      return `<div class="timeline-bar ${e.styleClass}" style="left:${left}%; width:calc(${width}% - 4px);" title="${esc(e.person)} ${esc(e.type)} ${esc(e.dateRange)}">${esc(e.person)} ${esc(e.type)}</div>`;
+    }).join("");
+    const cols = WEEKDAYS.map(d => {
+      const cards = ZONES.map(z => {
+        const c = z.cells[d];
+        if (!c) return "";
+        return `<div class="person-card">
+          <div class="cell-person">${esc(c.person)}</div>
+          <div class="cell-shift">${esc(c.shiftLabel)}</div>
+          <span class="zone-tag">${esc(z.zoneName)}</span>
+        </div>`;
+      }).join("");
+      return `<div class="board-col"><div class="col-title">週${d}</div>${cards || `<div class="cell-empty">無排班</div>`}</div>`;
+    }).join("");
+    el.innerHTML = `
+      <div class="timeline">
+        <div class="timeline-title">異常出勤時間軸（示意）</div>
+        <div class="timeline-track">${dayHeads}</div>
+        <div class="timeline-bars">${bars}</div>
+      </div>
+      <div class="board">${cols}</div>`;
+  }
+
+  // ---- 切換器 ----
+  const VARIANTS = [
+    { key: "A", name: "大表格（Zone×星期）", render: renderA },
+    { key: "B", name: "側欄 Zone ＋ 每日卡片", render: renderB },
+    { key: "C", name: "看板欄＋異常時間軸", render: renderC },
+  ];
+
+  function currentVariantIndex() {
+    const q = new URLSearchParams(location.search).get("variant") || "A";
+    const idx = VARIANTS.findIndex(v => v.key === q);
+    return idx === -1 ? 0 : idx;
+  }
+
+  function renderCurrent() {
+    const idx = currentVariantIndex();
+    const v = VARIANTS[idx];
+    VARIANTS.forEach(vv => { document.getElementById(`v-${vv.key}`).style.display = vv.key === v.key ? "" : "none"; });
+    document.getElementById("variant-name").textContent = `${v.key}（${v.name}）`;
+    document.getElementById("switcher-label").innerHTML = `<b>${v.key}</b> ${v.name}`;
+    v.render(document.getElementById(`v-${v.key}`));
+  }
+
+  function cycle(step) {
+    const idx = currentVariantIndex();
+    const next = (idx + step + VARIANTS.length) % VARIANTS.length;
+    const params = new URLSearchParams(location.search);
+    params.set("variant", VARIANTS[next].key);
+    history.replaceState(null, "", `${location.pathname}?${params.toString()}`);
+    renderCurrent();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    const tag = document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement.isContentEditable) return;
+    if (e.key === "ArrowLeft") cycle(-1);
+    if (e.key === "ArrowRight") cycle(1);
+  });
+
+  renderCurrent();
+</script>
+</body>
+</html>

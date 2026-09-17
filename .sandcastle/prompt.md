@@ -11,7 +11,7 @@ To comment on an issue: `gh issue comment <number> --repo "$GITHUB_ISSUES_REPO" 
 
 # ENVIRONMENT LIMITS — READ BEFORE PICKING A TASK
 
-This sandbox has no PHP/Composer/Oracle client of its own — but it *can* drive the host's Docker daemon (Docker-outside-of-Docker: `.sandcastle/main.mts` bind-mounts `/var/run/docker.sock`, `.sandcastle/Dockerfile` installs the `docker`/`docker compose` CLI). That means `context:laravel` work is reachable **only through the root `docker-compose.yml` stack**, and only for code that touches the `webapp` connection.
+This sandbox has no PHP/Composer/Oracle client of its own — but it _can_ drive the host's Docker daemon (Docker-outside-of-Docker: `.sandcastle/main.mts` bind-mounts `/var/run/docker.sock`, `.sandcastle/Dockerfile` installs the `docker`/`docker compose` CLI). That means `context:laravel` work is reachable **only through the root `docker-compose.yml` stack**, and only for code that touches the `webapp` connection.
 
 **Why this specific carve-out and not "laravel is fine now"**: per `README.md`'s "DB 連線策略" table, `webapp` runs entirely inside a local, disposable `docker-webapp-db` (Oracle Free) container — no factory/internal network needed. `tiptop`/`hr`/`wip`/`conmas`/`old_erp` are the opposite: they reuse real production credentials over the internal network, which this sandbox cannot reach and must not be given credentials for. So:
 
