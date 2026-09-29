@@ -64,6 +64,7 @@ services:
   mes-dev:
     profiles: ["dev"]
     image: node:22-alpine
+    init: true   # 用 tini 當 PID 1，避免子行程變成殭屍程序回收不掉（同 work-dev 的修法，見上方註解）
     working_dir: /app
     environment:
       - VITE_DOCKER=1   # 讓 vite.config.js 切到容器內用的 host/proxy，不影響正式環境跑法
