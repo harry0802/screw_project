@@ -123,6 +123,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
       working tree 乾淨、自動核對全部 config 的 env key、強制 `--ff-only` 不會靜默建出
       意外的 merge commit）
 - [ ] 若有新 migration：先確認新欄位跟正式現有 schema 不衝突，才手動決定要不要跑 `php artisan migrate`——**不要自動跑**，尤其正式 schema 已知比 migration 定義的還多欄位（`safe-pull.sh` 刻意不包含這步，見 `laravel/scripts/README.md`）
+- [ ] 排班範本離職者轉空位（#145）：新 migration `2026_09_30_000002_add_last_work_date_to_users_table`（`users.last_work_date`，可空 DATE）需手動 `php artisan migrate`；上線後跑一次 `php artisan app:hr-employee-to-users` 回填離職日（排程 08:00–16:59 每 30 分鐘也會補），回填前所有人視為在職、行為與舊版相同
 
 ### 階段四：拉下來之後
 
