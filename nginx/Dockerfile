@@ -9,7 +9,7 @@ RUN npm run build
 
 FROM node:22-alpine AS mes-build
 WORKDIR /app
-COPY mes/package.json mes/package-lock.json ./
+COPY mes/package.json mes/package-lock.json mes/.npmrc ./
 RUN npm ci
 COPY mes/. .
 RUN npm run build
