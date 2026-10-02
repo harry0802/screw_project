@@ -125,6 +125,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 - [ ] 若有新 migration：先確認新欄位跟正式現有 schema 不衝突，才手動決定要不要跑 `php artisan migrate`——**不要自動跑**，尤其正式 schema 已知比 migration 定義的還多欄位（`safe-pull.sh` 刻意不包含這步，見 `laravel/scripts/README.md`）
 - [ ] 排班範本離職者轉空位（#145）：新 migration `2026_09_30_000002_add_last_work_date_to_users_table`（`users.last_work_date`，可空 DATE）需手動 `php artisan migrate`；上線後跑一次 `php artisan app:hr-employee-to-users` 回填離職日（排程 08:00–16:59 每 30 分鐘也會補），回填前所有人視為在職、行為與舊版相同
 - [ ] 同人同天唯一索引（#146）：新 migration `2026_09_30_000003_add_current_person_day_unique_index_to_daily_schedules_table` 建 `daily_sched_person_day_uq`。**跑之前**先在正式庫查重複現行列，有重複會直接建索引失敗（不自動清資料）：`select user_id, trunc(schedule_date), count(*) from daily_schedules where superseded_at is null and user_id is not null group by user_id, trunc(schedule_date) having count(*) > 1`
+- [ ] 撤銷異常出勤登記（#175）：新 migration `2026_10_02_000001_add_deleted_at_to_attendance_exceptions_table`（`attendance_exceptions.deleted_at`，可空 TIMESTAMP）需手動 `php artisan migrate`。**mes 與 laravel 要一起上**：舊後端不認 `revoked_situation_ids`，新後端沒跑 migration 則所有異常出勤讀取（查詢 `deleted_at is null`）都會失敗
 
 ### 階段四：拉下來之後
 
