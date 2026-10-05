@@ -32,11 +32,11 @@
 
 ## 三、資料同步指令（`app:sync-webapp-from-prod`）注意事項
 
-用途：把正式環境 `webapp` 的資料（11 張表）唯讀撈出來，覆蓋沙盒本機的 `webapp` 資料，讓開發測試有貼近真實的資料可用。
+用途：把正式環境 `webapp` 的資料唯讀撈出來，跟沙盒本機的 `webapp` 比對後只寫入差異（從不清表），讓開發測試有貼近真實的資料可用。
 
 ### 安全保證
 
-- 只對 `webapp_prod`（正式環境）做 `SELECT`，只對 `webapp`（沙盒本機）做 `truncate`/`insert`
+- 只對 `webapp_prod`（正式環境）做 `SELECT`，只對 `webapp`（沙盒本機）做 `insert`/`update`/`delete`（只寫差異，不 truncate）
 - 程式碼裡沒有任何一行會對 `webapp_prod` 寫入，正式環境的資料無論同步過程多亂都不會被寫壞
 - 這個保證目前是靠「程式碼沒寫寫入邏輯」撐著，**建議額外跟提供 `webapp_prod` 帳密的人確認，那組帳號在 Oracle 資料庫層級本身只有 SELECT 權限**，這樣就算日後程式改壞也有資料庫層擋著
 
@@ -51,7 +51,7 @@
   - 但也代表正式環境的資料完整性完全靠應用程式邏輯自律，資料庫不會擋孤兒資料——這是既有風險，跟這次同步無關，長期可考慮幫這些表補上真正的外鍵約束
 - **Oracle 對 CLOB/json 欄位的表（如 `schedules`/`works`）不支援多列批次 insert**（`ORA-22848`），要改成單筆迴圈寫入，不能用 Laravel 預設的批次 `insert($records)`
 - 測試用密碼目前寫死在原始碼裡（`Hash::make('LocalSandbox2026')`），風險低（本來就是假密碼，正式帳密沒有出現在這支指令裡），但建議之後改從 `.env.docker`（已 gitignore）讀取，維持「原始碼不出現任何寫死密碼」的一致性
-- truncate/insert 之間要包在 transaction 裡，失敗要整段 rollback，不要留下沙盒資料表「部分清空、部分還沒寫入」的殘破狀態
+- 同步一律是差異 upsert＋硬刪除比對，不會有「整表清空、還沒寫回」的空窗；中途失敗頂多是部分列還沒更新，重跑一次即可補齊
 
 ---
 
@@ -158,7 +158,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 
 1. `php artisan make:migration create_xxx_table` 正常寫 migration
 2. 在沙盒 Oracle Free 跑過，確認建表沒問題
-3. 如果這張新表也要被 `sync-webapp-from-prod` 同步，記得把表名加進該指令的 `TRUNCATE_ORDER`/`INSERT_ORDER` 清單，不然新表不會被同步到
+3. 如果這張新表也要被 `sync-webapp-from-prod` 同步，記得把表名加進該指令的 `PRUNE_ORDER`/`INSERT_ORDER`/`SYNC_STRATEGY` 清單，不然新表不會被同步到
 
 ### 部署到正式環境：兩步驟，不是拉下來就自動出現
 
@@ -325,10 +325,12 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
 
 不加 `--force` 會先跳出確認提示，看過警告文字再決定要不要繼續；要略過確認可以加 `--force`。
 
+預設依 watermark 只抓有異動的列；加 `--full` 改成忽略 watermark、全表比對（首次執行、跑過 `--limit` 或懷疑資料漂移時用），一樣只寫差異、不清表。
+
 ### 這支指令做的事
 
 - 對正式環境 `webapp_prod` 只做唯讀 `SELECT`（`chunk` 分批讀取），不會寫入正式環境
-- 清空並覆蓋本機沙盒 `webapp` 連線裡對應的 11 張表：`users`／`schedules`／`self_checks`／`tasks`／`works`／`schedule_date`／`self_check_machines`／`self_check_data`／`work_personals`／`work_temperings`／`work_delete_logs`
+- 跟本機沙盒 `webapp` 連線裡對應的表逐列比對（完整清單見指令的 `SYNC_STRATEGY`）：本機沒有的新增、內容有變的更新、內容相同的不寫、正式環境已刪除的刪掉
 - `users` 表密碼一律遮罩成統一的測試密碼雜湊，不搬正式雜湊值
 - 只同步本機沙盒 schema 實際存在的欄位（正式環境獨有、本機沒建的欄位會被跳過，目前已知 `users` 表有 7 個這類欄位：`code`／`department_id`／`department_name`／`employee_id`／`job_id`／`job_name`／`updated_by`）
 
@@ -361,9 +363,11 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-all-from-prod
 ### 這支指令做的事
 
 - 對正式環境 `tiptop` 連線只做唯讀 `SELECT`
-- 清空並覆蓋本機沙盒 `hr_tw_local` 連線（同一個 `docker-webapp-db` 容器裡的 `HR_TW` schema）對應的四張表；`SFA_FILE` 只同步本機 `schedules` 實際用到的工單，其餘三張表整表同步
+- 依主鍵跟本機沙盒 `hr_tw_local` 連線（同一個 `docker-webapp-db` 容器裡的 `HR_TW` schema）對應的四張表比對，只寫差異（新增／更新／內容相同跳過），不清表
+- `SFB_FILE`／`IMA_FILE`／`ECI_FILE` 依 TipTop 的最後修改日欄位（`sfbdate`／`imadate`／`ecidate`，只到日）走 watermark，只讀有異動的列，進度記在 `webapp.sync_states`（key 前綴 `hr_tw.`）；`SFA_FILE` 沒有這類欄位，但只同步本機 `schedules` 實際用到的工單，每次整批比對
+- 正式環境已刪除的列只在「整表讀過一次」時才刪（第一次執行、`SFA_FILE` 每次、或加 `--full`），增量模式抓不到刪除；懷疑本機跟正式對不上（例如有 TipTop 批次程式改資料沒更新修改日）時，跑一次 `--full` 校正
 - 容器啟動時（`docker/entrypoint.sh`）會自動跑 `app:setup-hr-tw-schema` 建立這個 schema／授權，只碰本機沙盒，不會影響正式環境
-- **新增這 4 張表以外的表時**：記得同步補 3 個地方，缺一個都會噴錯或悄悄查不到資料——① 本機 `hr_tw_local` 建表 migration ② 這支指令的 `TABLES` 同步清單 ③ `SetupHrTwSchema::grantTablesToWebapp()` 的跨 schema 授權清單（`webapp` 連線沒被授權的話，表跟資料都有了照樣是 `ORA-00942`）
+- **新增這 4 張表以外的表時**：記得同步補 3 個地方，缺一個都會噴錯或悄悄查不到資料——① 本機 `hr_tw_local` 建表 migration ② 這支指令的 `TABLES` 同步清單（含本機主鍵欄位） ③ `SetupHrTwSchema::grantTablesToWebapp()` 的跨 schema 授權清單（`webapp` 連線沒被授權的話，表跟資料都有了照樣是 `ORA-00942`）
 
 ### 安全機制
 
