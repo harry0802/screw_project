@@ -263,8 +263,8 @@ docker compose down               # 全部停掉並移除 network（不影響主
 docker compose ps                 # 看目前有哪些容器在跑
 
 # 進容器
-docker exec -it docker-test-laravel-app-1 bash          # 進後端容器 shell
-docker exec -it docker-test-laravel-app-1 php artisan tinker   # 開 REPL 測程式邏輯
+docker exec -it screw_project-laravel-app-1 bash          # 進後端容器 shell
+docker exec -it screw_project-laravel-app-1 php artisan tinker   # 開 REPL 測程式邏輯
 
 # 看 log
 docker compose logs -f laravel-app     # 即時看後端 log
@@ -275,8 +275,8 @@ docker compose build laravel-app
 docker compose up -d                   # build 完要重新 up 才會用新 image 起容器
 
 # migration 相關（只對本機沙盒 docker-webapp-db 執行，不會動正式環境）
-docker exec -it docker-test-laravel-app-1 php artisan migrate --database=webapp
-docker exec -it docker-test-laravel-app-1 php artisan migrate:status --database=webapp
+docker exec -it screw_project-laravel-app-1 php artisan migrate --database=webapp
+docker exec -it screw_project-laravel-app-1 php artisan migrate:status --database=webapp
 
 # 資源監控
 docker stats --no-stream               # 看哪個容器吃最多 CPU/記憶體
@@ -320,7 +320,7 @@ merge 出事  → git revert，push 不會自動部署，不用慌
 ### 執行
 
 ```bash
-docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
+docker exec -it screw_project-laravel-app-1 php artisan app:sync-webapp-from-prod
 ```
 
 不加 `--force` 會先跳出確認提示，看過警告文字再決定要不要繼續；要略過確認可以加 `--force`。
@@ -353,9 +353,9 @@ docker exec -it docker-test-laravel-app-1 php artisan app:sync-webapp-from-prod
 ### 執行
 
 ```bash
-docker exec -it docker-test-laravel-app-1 php artisan app:sync-hr-tw-from-tiptop
+docker exec -it screw_project-laravel-app-1 php artisan app:sync-hr-tw-from-tiptop
 # 或連同 webapp 一起同步：
-docker exec -it docker-test-laravel-app-1 php artisan app:sync-all-from-prod
+docker exec -it screw_project-laravel-app-1 php artisan app:sync-all-from-prod
 ```
 
 不加 `--force` 會先跳出確認提示。

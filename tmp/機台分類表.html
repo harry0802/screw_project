@@ -1,0 +1,5380 @@
+<!doctype html>
+<html lang="zh-TW" data-theme="factory">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>機台分類 &amp; 站別交叉稽核表 · V4</title>
+
+    <script>
+      /* 同步先決定主題，寫在任何 CSS/畫面渲染之前，避免開頭先閃一次錯的主題再跳回正確的 */
+      (function () {
+        var THEME_KEY = "machineTableTheme";
+        var saved = localStorage.getItem(THEME_KEY);
+        var prefersLight = window.matchMedia(
+          "(prefers-color-scheme: light)",
+        ).matches;
+        var theme = saved || (prefersLight ? "factory-light" : "factory");
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <link
+      href="https://cdn.jsdelivr.net/npm/daisyui@4/dist/full.min.css"
+      rel="stylesheet"
+      type="text/css"
+    />
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+      /* ------------------------------------------------------------------
+         * 主題色彩 token — 深色「控制台」／淺色「藍圖紙」共用同一套語意變數
+         * ---------------------------------------------------------------- */
+      [data-theme="factory"] {
+        --bg: #12161d;
+        --grid-line: rgba(77, 143, 217, 0.06);
+        --panel: #171d26;
+        --panel-alt: #1a212b;
+        --border: #2c3644;
+        --fg: #e7ecf3;
+        --fg-strong: #f2f5f9;
+        --fg-muted: #9aa7b8;
+        --fg-subtle: #5f6c7d;
+        --accent: #4d8fd9;
+        --accent-fg: #0a1420;
+        --success-bg: #0e2318;
+        --success-fg: #7ad3a3;
+        --info-bg: #141a2e;
+        --info-fg: #a9a0f5;
+        --warning-bg: #241708;
+        --warning-fg: #e0b070;
+        --danger-bg: #221211;
+        --danger-fg: #ec9490;
+        --chip-bg: #1a212b;
+        --chip-border: #2c3644;
+        --chip-fg: #cdd7e3;
+        --chip-hover-bg: #1c2734;
+        --chip-hover-border: #4d8fd9;
+        --new-fg: #a9c9f2;
+        --tooltip-bg: #0f1720;
+        --tooltip-fg: #eef2f7;
+        --scrollbar-track: #171d26;
+        --scrollbar-thumb: #2c3644;
+
+        --p: #4d8fd9;
+        --pc: #0a1420;
+        --b1: #12161d;
+        --b2: #171d26;
+        --b3: #232c38;
+        --bc: #e7ecf3;
+      }
+
+      [data-theme="factory-light"] {
+        --bg: #eef2f7;
+        --grid-line: rgba(47, 111, 208, 0.07);
+        --panel: #ffffff;
+        --panel-alt: #f3f6fa;
+        --border: #d7e0ea;
+        --fg: #1c2733;
+        --fg-strong: #0f1720;
+        --fg-muted: #5b6b7d;
+        --fg-subtle: #8494a6;
+        --accent: #2f6fd0;
+        --accent-fg: #ffffff;
+        --success-bg: #e5f6ec;
+        --success-fg: #1f7a4d;
+        --info-bg: #ecebfc;
+        --info-fg: #5b4fc4;
+        --warning-bg: #fdf1e2;
+        --warning-fg: #b56a13;
+        --danger-bg: #fbeae9;
+        --danger-fg: #c23d36;
+        --chip-bg: #f3f6fa;
+        --chip-border: #d7e0ea;
+        --chip-fg: #3a4b5c;
+        --chip-hover-bg: #e7effa;
+        --chip-hover-border: #2f6fd0;
+        --new-fg: #1c5bc4;
+        --tooltip-bg: #0f1720;
+        --tooltip-fg: #eef2f7;
+        --scrollbar-track: #eef2f7;
+        --scrollbar-thumb: #d7e0ea;
+
+        --p: #2f6fd0;
+        --pc: #ffffff;
+        --b1: #eef2f7;
+        --b2: #ffffff;
+        --b3: #f3f6fa;
+        --bc: #1c2733;
+      }
+
+      * {
+        transition:
+          background-color 0.15s,
+          border-color 0.15s,
+          color 0.15s;
+      }
+
+      body {
+        font-family:
+          "Noto Sans TC",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+        background-color: var(--bg);
+        color: var(--fg);
+        background-image:
+          linear-gradient(var(--grid-line) 1px, transparent 1px),
+          linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+        background-size: 28px 28px;
+      }
+
+      .font-mono-data {
+        font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      }
+      .text-strong {
+        color: var(--fg-strong);
+      }
+      .text-muted {
+        color: var(--fg-muted);
+      }
+      .text-subtle {
+        color: var(--fg-subtle);
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .finding {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-left-width: 3px;
+      }
+      .finding.tone-warn {
+        border-left-color: var(--warning-fg);
+      }
+
+      .tag {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.78rem;
+        letter-spacing: 0.02em;
+      }
+
+      /* 機台代號徽章（提示改用全域 tooltip，見 #globalTooltip，不會被容器裁切） */
+      .machine-chip {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.88rem;
+        border: 1px solid var(--chip-border);
+        background: var(--chip-bg);
+        color: var(--chip-fg);
+        position: relative;
+        cursor: pointer;
+      }
+      .machine-chip:hover {
+        border-color: var(--chip-hover-border);
+        background: var(--chip-hover-bg);
+      }
+      .machine-chip.is-outside {
+        border-color: var(--danger-fg);
+        background: var(--danger-bg);
+        color: var(--danger-fg);
+      }
+      .machine-chip.is-new {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+        color: var(--new-fg);
+      }
+
+      .global-tooltip {
+        position: fixed;
+        z-index: 100;
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+        background: var(--tooltip-bg);
+        color: var(--tooltip-fg);
+        padding: 8px 10px;
+        border-radius: 4px;
+        border: 1px solid var(--border);
+        font-family: "Noto Sans TC", sans-serif;
+        font-size: 0.88rem;
+        line-height: 1.6;
+        white-space: nowrap;
+        max-width: 80vw;
+        transition: opacity 0.12s;
+      }
+      .global-tooltip.is-visible {
+        visibility: visible;
+        opacity: 1;
+      }
+
+      .rank-bar {
+        height: 4px;
+        background: var(--border);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .rank-bar > span {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+      }
+
+      ::-webkit-scrollbar {
+        height: 8px;
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+        border-radius: 4px;
+      }
+
+      .hidden-row {
+        display: none;
+      }
+      [data-col].col-hidden {
+        display: none;
+      }
+
+      /* 主題切換：太陽／月亮圖示滑動開關 */
+      .theme-switch {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--border);
+        background: var(--panel-alt);
+        border-radius: 999px;
+        padding: 4px;
+        cursor: pointer;
+      }
+      .theme-switch svg {
+        width: 16px;
+        height: 16px;
+        color: var(--fg-subtle);
+        transition: color 0.18s;
+      }
+      .theme-switch .knob {
+        width: 28px;
+        height: 20px;
+        border-radius: 999px;
+        background: var(--border);
+        position: relative;
+      }
+      .theme-switch .knob::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--accent);
+        transition: transform 0.18s;
+      }
+      /* 太陽在左、月亮在右：亮色主題 knob 靠左貼太陽、太陽圖示點亮；暗色主題 knob 靠右貼月亮、月亮圖示點亮 */
+      [data-theme="factory"] .theme-switch .knob::after {
+        transform: translateX(8px);
+      }
+      [data-theme="factory"] .theme-switch svg:last-child {
+        color: var(--accent);
+      }
+      [data-theme="factory-light"] .theme-switch svg:first-child {
+        color: var(--accent);
+      }
+
+      .tab-filter-btn {
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+        color: var(--fg-muted);
+        border-radius: 0.25rem;
+        font-weight: 500;
+        font-size: 0.88rem;
+      }
+      .tab-filter-btn:hover {
+        background: var(--border);
+        color: var(--fg);
+      }
+      .tab-filter-btn.is-active {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-fg);
+      }
+
+      .col-toggle-panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+      }
+      .col-toggle-panel label {
+        cursor: pointer;
+      }
+      .col-toggle-panel input[type="checkbox"] {
+        accent-color: var(--accent);
+        width: 16px;
+        height: 16px;
+        cursor: pointer;
+      }
+
+      #mainTable tbody tr:not(.station-group-row) {
+        border-color: var(--border);
+      }
+      #mainTable tbody tr:not(.station-group-row):hover {
+        background: var(--panel-alt);
+      }
+      #mainTable tbody td {
+        padding: 12px 16px;
+        vertical-align: top;
+        border-color: var(--border) !important;
+      }
+      #mainTable thead th {
+        background: var(--panel-alt);
+        color: var(--fg-subtle);
+        position: sticky;
+        top: 0;
+      }
+
+      /* 站別群組標頭列：可點擊折疊/展開 */
+      .station-group-row {
+        cursor: pointer;
+      }
+      .station-group-row:hover td {
+        background: var(--border);
+      }
+      .station-group-row td {
+        background: var(--panel-alt);
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        padding: 8px 16px !important;
+      }
+      .station-group-row .chevron {
+        transform: rotate(90deg);
+        transition: transform 0.15s;
+      }
+      .station-group-row.is-collapsed .chevron {
+        transform: rotate(0deg);
+      }
+    </style>
+  </head>
+  <body class="min-h-screen text-[17px] leading-relaxed">
+    <div class="max-w-[1500px] mx-auto px-6 py-8">
+      <!-- 標題 -->
+      <header
+        class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3 pb-5 mb-5"
+        style="border-bottom: 1px solid var(--border)"
+      >
+        <div>
+          <h1 class="text-3xl font-bold tracking-tight text-strong">
+            機台分類與站別交叉稽核表
+          </h1>
+          <p class="mt-1 text-base text-muted">
+            正式庫唯讀查詢，交叉比對
+            <span class="font-mono-data">stationRegistry.ts</span> 站別規則
+          </p>
+        </div>
+        <div class="flex items-center gap-4">
+          <div
+            class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-mono-data text-subtle"
+          >
+            <span>V4 完整站別版</span>
+            <span>查詢日期 2026-09-02</span>
+            <span>390 筆</span>
+          </div>
+          <button
+            id="themeToggle"
+            class="theme-switch"
+            type="button"
+            aria-label="切換亮色／暗色主題"
+            title="切換亮色／暗色主題"
+          >
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.36 6.36l-.7-.7M6.34 6.34l-.7-.7m12.02 0l-.7.7M6.34 17.66l-.7.7M12 8a4 4 0 100 8 4 4 0 000-8z"
+              />
+            </svg>
+            <span class="knob"></span>
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- 摘要 -->
+      <div
+        class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-base mb-6 px-5 py-3.5 rounded panel text-muted"
+      >
+        <span
+          class="tag px-1.5 py-0.5 rounded"
+          style="background: var(--success-bg); color: var(--success-fg)"
+          >結案</span
+        >
+        <span
+          >390 台已全數分類，其中 37 台（M1/M2/M4）屬 prepare
+          模組「伸線前處理」特殊代號，不在 A01～J01 站別體系內，不算缺口。</span
+        >
+        <span class="text-subtle">·</span>
+        <span
+          >2026-09-02 現場確認 AK/CP 為一機兩用複合機後，B01/F01、E01/D01
+          已改用獨立
+          <code class="font-mono-data">machineFilter</code>
+          依功能代號分流，不再視為合併站。</span
+        >
+        <span class="text-subtle">·</span>
+        <span class="inline-flex items-center gap-1"
+          >新增機台
+          <span
+            class="machine-chip is-new inline-flex items-center px-1.5 py-0.5 rounded"
+            data-eci01="BT31"
+            >BT31</span
+          >
+          <span
+            class="machine-chip is-new inline-flex items-center px-1.5 py-0.5 rounded"
+            data-eci01="BT32"
+            >BT32</span
+          >
+        </span>
+      </div>
+
+      <!-- 統計條 -->
+      <div
+        class="stats stats-vertical lg:stats-horizontal w-full mb-6 rounded panel"
+      >
+        <div class="stat">
+          <div class="stat-title text-sm text-subtle">正式庫機台總數</div>
+          <div
+            id="statTotal"
+            class="stat-value text-4xl font-mono-data text-strong"
+          >
+            0
+          </div>
+        </div>
+        <div class="stat">
+          <div class="stat-title text-sm text-subtle">單一站別（A01／H01）</div>
+          <div
+            id="statSingle"
+            class="stat-value text-4xl font-mono-data"
+            style="color: var(--success-fg)"
+          >
+            0
+          </div>
+        </div>
+        <div class="stat">
+          <div class="stat-title text-sm text-subtle">
+            已知合併站別（C01/J01）
+          </div>
+          <div
+            id="statMerged"
+            class="stat-value text-4xl font-mono-data"
+            style="color: var(--info-fg)"
+          >
+            0
+          </div>
+        </div>
+        <div class="stat">
+          <div class="stat-title text-sm text-subtle">
+            非站別體系（M1/M2/M4）
+          </div>
+          <div
+            id="statOutside"
+            class="stat-value text-4xl font-mono-data"
+            style="color: var(--danger-fg)"
+          >
+            0
+          </div>
+        </div>
+      </div>
+
+      <!-- 工具列 -->
+      <div class="rounded px-5 py-4 mb-5 panel">
+        <label
+          class="input flex items-center gap-2 w-full"
+          style="
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 0.25rem;
+          "
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-4 w-4 opacity-50 text-subtle"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
+            />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            class="grow bg-transparent outline-none text-base py-2 text-strong"
+            placeholder="輸入關鍵字、機台代號、區域、規格篩選...（例：DT19、6R、打頭、AK01F）"
+          />
+          <button
+            id="searchClear"
+            type="button"
+            class="text-subtle text-sm hidden"
+            title="清除搜尋"
+          >
+            清除 ✕
+          </button>
+        </label>
+
+        <div class="flex items-center justify-between gap-3 mt-3">
+          <div id="stationChips" class="flex flex-wrap gap-2"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              id="newOnlyToggle"
+              type="button"
+              class="btn btn-sm tab-filter-btn"
+              onclick="toggleNewOnly(this)"
+            >
+              僅顯示新增機台
+            </button>
+            <div class="dropdown dropdown-end">
+              <button
+                tabindex="0"
+                class="btn btn-sm tab-filter-btn"
+                type="button"
+              >
+                顯示欄位 ▾
+              </button>
+              <div
+                tabindex="0"
+                class="dropdown-content z-20 mt-2 rounded col-toggle-panel px-4 py-3 flex flex-col gap-2 text-base text-muted"
+                style="width: 10rem"
+              >
+                <label class="flex items-center gap-2"
+                  ><input type="checkbox" data-col-toggle="count" checked />
+                  機台數</label
+                >
+                <label class="flex items-center gap-2"
+                  ><input type="checkbox" data-col-toggle="detail" />
+                  機台明細</label
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主內容 -->
+      <div
+        class="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5 items-start mb-6"
+      >
+        <div class="rounded overflow-x-auto panel">
+          <table id="mainTable" class="table">
+            <thead>
+              <tr>
+                <th class="text-sm font-medium">
+                  站別分組 ▸ 區域（ta_eci001／ERP 區域名稱）
+                </th>
+                <th class="text-sm font-medium" data-col="count">機台數</th>
+                <th class="text-sm font-medium col-hidden" data-col="detail">
+                  機台明細（懸停顯示完整資訊，點擊複製代號）
+                </th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-col gap-4">
+          <div class="rounded px-4 py-4 panel">
+            <h3
+              class="text-base font-medium mb-3 pb-2 text-strong"
+              style="border-bottom: 1px solid var(--border)"
+            >
+              機台規格（eci06）分布排名
+            </h3>
+            <div id="eci06Rank" class="flex flex-col gap-2.5"></div>
+          </div>
+
+          <div class="rounded px-4 py-4 panel">
+            <h3
+              class="text-base font-medium mb-3 pb-2 text-strong"
+              style="border-bottom: 1px solid var(--border)"
+            >
+              站別歸屬推導方式
+            </h3>
+            <p class="text-sm leading-7 text-muted">
+              不是只看 <code class="font-mono-data">eci03</code>（會漏掉 274
+              台），而是三層資料交叉比對：<br />
+              1.
+              <code class="font-mono-data">ta_eci001</code>
+              前綴本身已編碼站別（如
+              <code class="font-mono-data">B01F01_AK1</code> = B01+F01
+              共用）；<br />
+              2.
+              <code class="font-mono-data">tc_gea_file.TC_GEA02</code>
+              區域中文名稱驗證（如「夾尾夾翅AK1」對上前綴）；<br />
+              3.
+              <code class="font-mono-data">work/CONTEXT.md</code>
+              記載的已知合併站別，目前僅
+              <code class="font-mono-data">["C01","J01"]</code
+              >（輾牙/輾溝）一組，機台範圍完全相同，UI 上會合併顯示（<code
+                class="font-mono-data"
+                >PrepareShiftChangeZone.vue</code
+              >
+              的
+              <code class="font-mono-data">STATION_MERGE_GROUPS</code
+              >）。<br /><br />
+              <code class="font-mono-data">["E01","D01"]</code
+              >（割尾/割邊）、<code class="font-mono-data">["B01","F01"]</code
+              >（夾尾/夾翅）原本因
+              <code class="font-mono-data">machineFilter</code>
+              互相借用而誤判為合併站；2026-09-02 現場確認 CPxx/CPxxD、AKxx/AKxxF
+              屬一機兩用複合機、非兩台獨立機台後，改為依功能代號獨立分流（<code
+                class="font-mono-data"
+                >E;E1</code
+              >
+              對 <code class="font-mono-data">D;D1</code>、<code
+                class="font-mono-data"
+                >B</code
+              >
+              對
+              <code class="font-mono-data">F</code
+              >），不再合併顯示。<br /><br />
+              只有 <code class="font-mono-data">M1</code>／<code
+                class="font-mono-data"
+                >M2</code
+              >／<code class="font-mono-data">M4</code> 這 3 個區域不在
+              <code class="font-mono-data">tc_gea_file</code> 登記名單內，也不在
+              A01～J01 站別體系裡，維持原樣不算缺口。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 待處理事項（放在最下面，不擋主要資料） -->
+      <div class="finding tone-warn rounded px-5 py-4">
+        <div class="flex items-baseline gap-2 mb-1">
+          <span
+            class="tag px-1.5 py-0.5 rounded"
+            style="background: var(--warning-bg); color: var(--warning-fg)"
+            >待確認</span
+          >
+          <span class="font-medium text-strong"
+            >M02 / M2 疑似 ERP 重複建檔，且現有程式碼指到錯的那組</span
+          >
+        </div>
+        <p class="text-base text-muted">
+          <code class="font-mono-data">tc_gea_file</code> 只登記了
+          <code class="font-mono-data">M02</code
+          >（線材廠燉爐區）這個正式區域，<code class="font-mono-data">M2</code>
+          根本不是登記過的區域，但兩組各 8
+          台機台的規格說明完全相同（炖爐B1～B8，廠商：振昌），高度懷疑是同一批實體設備被
+          key 錯代號重複建檔。更麻煩的是
+          <code class="font-mono-data">stationRegistry.ts</code> 的
+          <code class="font-mono-data">EXTRA_MACHINE_FILTERS</code> 把虛擬代碼
+          <code class="font-mono-data">"002"</code> 指向
+          <code class="font-mono-data">eci03=M2</code
+          >——也就是現在系統選「002」時撈到的是那組疑似重複/錯誤的
+          M2，真正登記有案的 M02 機台反而選不到。建議請 ERP
+          管理者確認哪組是正確資料，再回頭訂正 code。
+        </p>
+      </div>
+    </div>
+
+    <div id="globalTooltip" class="global-tooltip" role="tooltip"></div>
+
+    <script>
+      /* ------------------------------------------------------------------
+       * 機台分類資料（正式庫唯讀查詢快照，390 筆）
+       * ---------------------------------------------------------------- */
+      const rawData = {
+        data: [
+          {
+            eci01: "A01",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A01 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A02",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A02 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A03",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A03 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A04",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A04 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A05",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A05 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A06",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A06 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A07",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A07 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A08",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A08 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A09",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A09 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A10",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A10 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A11",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A11 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A12",
+            eci03: "A",
+            eci06: "1564",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A12 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A13",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A13 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A14",
+            eci03: "A",
+            eci06: "1541",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A14 1541",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A15",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A15 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A16",
+            eci03: "A",
+            eci06: "1541",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A16 1541",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A17",
+            eci03: "A",
+            eci06: "1541",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A17 1541",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A18",
+            eci03: "A",
+            eci06: "1532",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A18 1532",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A19",
+            eci03: "A",
+            eci06: "1541",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A19 1541",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A20",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A20 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A21",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A21 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A22",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A22 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A23",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A23 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A24",
+            eci03: "A",
+            eci06: "1541",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A24 1541",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A25",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A25 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "A26",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_A",
+            area_name: "打頭A",
+            fullname: "A26 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK01",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK01 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK01F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK01F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK02",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK02 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK02F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK02F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK03",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK03 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK03F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK03F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK04",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK04 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK04F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK04F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK05",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK05 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK05F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK05F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK06",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK06 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK06F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK06F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK07",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK07 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK07F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK07F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK08",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK08 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK08F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK08F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK09",
+            eci03: "B",
+            eci06: "1808",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK09 1808",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK09F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK09F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK10",
+            eci03: "B",
+            eci06: "1808",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK10 1808",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK10F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK10F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK11",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK11 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK11F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK1",
+            area_name: "夾尾夾翅AK1",
+            fullname: "AK11F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK12",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK12 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK12F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK12F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK13",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK13 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK13F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK13F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK14",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK14 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK14F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK14F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK15",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK15 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK15F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK15F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK16",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK16 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK16F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK16F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK17",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK17 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK17F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK17F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK18",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK18 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK18F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK18F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK19",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK19 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK19F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK19F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK20",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK20 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK20F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK20F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK21",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK21 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK21F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK21F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK22",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK22 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK22F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK22F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK23",
+            eci03: "B",
+            eci06: "1808",
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK23 1808",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AK23F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_AK2",
+            area_name: "夾尾夾翅AK2",
+            fullname: "AK23F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT01",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT01 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT02",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT02 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT03",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT03 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT04",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT04 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT05",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT05 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT06",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT06 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT07",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT07 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT08",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT08 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT09",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT09 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT10",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT10 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT11",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT11 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT12",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT12 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT13",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT13 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT14",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT14 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT15",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT15 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT16",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT16 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT17",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT17 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT18",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT18 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT19",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT19 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT20",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT20 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT21",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT21 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT22",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT22 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "AT23",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_AT",
+            area_name: "輾牙AT",
+            fullname: "AT23 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF01",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF01 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF02",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF02 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF03",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF03 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF04",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF04 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF05",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF05 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF06",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF06 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF07",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF07 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF08",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF08 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF09",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF09 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF10",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF10 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF11",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF11 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF12",
+            eci03: "A",
+            eci06: "62XL",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF12 62XL",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF13",
+            eci03: "A",
+            eci06: "10B",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF13 10B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF14",
+            eci03: "A",
+            eci06: "10B",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF14 10B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BF15",
+            eci03: "A",
+            eci06: "10B",
+            ta_eci001: "A01_B",
+            area_name: "多沖BF",
+            fullname: "BF15 10B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK01",
+            eci03: "B",
+            eci06: "250",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK01 250",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK01F",
+            eci03: "F",
+            eci06: "250",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK01F 250",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK02",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK02 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK02F",
+            eci03: "F",
+            eci06: "1606",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK02F 1606",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK03",
+            eci03: "B",
+            eci06: "200",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK03 200",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK03F",
+            eci03: "F",
+            eci06: "200",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK03F 200",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK04",
+            eci03: "B",
+            eci06: "200",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK04 200",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK04F",
+            eci03: "F",
+            eci06: "200",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK04F 200",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK05",
+            eci03: "B",
+            eci06: "1808",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK05 1808",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK05F",
+            eci03: "F",
+            eci06: "1808",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK05F 1808",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK08",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK08 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK08F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK08F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK09",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK09 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK09F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK09F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK10",
+            eci03: "B",
+            eci06: "1606",
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK10 1606",
+            stations: ["B01(夾尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BK10F",
+            eci03: "F",
+            eci06: null,
+            ta_eci001: "B01F01_BK",
+            area_name: "夾尾夾翅BK",
+            fullname: "BK10F",
+            stations: ["F01(夾翅)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT01",
+            eci03: "C",
+            eci06: "10R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT01 10R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT02",
+            eci03: "C",
+            eci06: "10R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT02 10R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT03",
+            eci03: "C",
+            eci06: "10R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT03 10R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT04",
+            eci03: "C",
+            eci06: "10R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT04 10R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT05",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT05 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT06",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT06 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT07",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT07 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT08",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT08 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT09",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT09 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT10",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT10 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT11",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT11 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT12",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT12 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT13",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT13 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT14",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT14 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT15",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT15 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT16",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT16 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT17",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT1",
+            area_name: "輾牙BT1",
+            fullname: "BT17 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT18",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT18 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT19",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT19 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT20",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT20 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT21",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT21 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT22",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT22 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT23",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT23 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT24",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT24 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT25",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT25 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT26",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT26 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT27",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT27 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT28",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT28 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT29",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT29 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT30",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT30 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "BT31",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT31 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: true,
+          },
+          {
+            eci01: "BT32",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_BT2",
+            area_name: "輾牙BT2",
+            fullname: "BT32 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: true,
+          },
+          {
+            eci01: "C01",
+            eci03: "A",
+            eci06: "20102",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C01 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C02",
+            eci03: "A",
+            eci06: "2076",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C02 2076",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C03",
+            eci03: "A",
+            eci06: "2076",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C03 2076",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C04",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C04 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C05",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C05 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C06",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C06 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C07",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C07 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C08",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C08 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C09",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C09 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C10",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C10 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C11",
+            eci03: "A",
+            eci06: "2076",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C11 2076",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C12",
+            eci03: "A",
+            eci06: "2076",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C12 2076",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C13",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_C1",
+            area_name: "打頭C1",
+            fullname: "C13 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C15",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C15 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C16",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C16 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C17",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C17 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C18",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C18 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C19",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C19 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C20",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C20 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C21",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C21 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C22",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C22 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C23",
+            eci03: "A",
+            eci06: "1538",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C23 1538",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C24",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C24 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C25",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C25 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C26",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C26 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C27",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C27 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C28",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C28 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C29",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C29 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "C30",
+            eci03: "A",
+            eci06: "1552",
+            ta_eci001: "A01_C2",
+            area_name: "打頭C2",
+            fullname: "C30 1552",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP01",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP01",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP01D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP01D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP02",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP02",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP02D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP02D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP03",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP03",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP03D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP03D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP04",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP04",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP04D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP04D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP05",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP05",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP05D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP05D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP06",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP06",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP06D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP06D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP07",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP07",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP07D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP07D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP08",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP08",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP08D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP08D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP09",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP09",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP09D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP09D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP10",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP10",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP10D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP10D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP11",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP11",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP11D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP11D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP12",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP12",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP12D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP12D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP13",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP13",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP13D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPA",
+            area_name: "割邊割尾CPA01~CPA13",
+            fullname: "CP13D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP14",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP14",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP14D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP14D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP15",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP15",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP15D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP15D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP16",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP16",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP16D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP16D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP17",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP17",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP17D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP17D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP18",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP18",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP18D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP18D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP19",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP19",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP19D",
+            eci03: "D",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP19D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP20",
+            eci03: "E",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP20",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP20D",
+            eci03: "D1",
+            eci06: null,
+            ta_eci001: "D01E01_CPB",
+            area_name: "割邊割尾CPC14~CPC20",
+            fullname: "CP20D",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP21",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP21 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP21D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP21D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP22",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP22 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP22D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP22D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP23",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP23 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP23D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP23D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP24",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP24 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP24D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP24D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP25",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP25 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP25D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP25D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP26",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP26 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP26D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP26D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP27",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP27 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP27D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP27D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP28",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP28 強浚(商匯) SF-100",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP28D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-100",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP28D 強浚(商匯) SF-100",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP29",
+            eci03: "E1",
+            eci06: "強浚(商匯) SF-400",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP29 強浚(商匯) SF-400",
+            stations: ["E01(割尾)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CP29D",
+            eci03: "D1",
+            eci06: "強浚(商匯) SF-400",
+            ta_eci001: "D02E02_CPC",
+            area_name: "割邊割尾CPC21~CPC29",
+            fullname: "CP29D 強浚(商匯) SF-400",
+            stations: ["D01(割邊)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT01",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT01 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT02",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT02 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT03",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT03 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT04",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT04 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT05",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT05 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT06",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT06 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT07",
+            eci03: "C",
+            eci06: "8R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT07 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT08",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT08 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT09",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT09 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT10",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT10 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT11",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT11 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT12",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT12 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT13",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT13 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT14",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT14 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT15",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT1",
+            area_name: "輾牙CT1",
+            fullname: "CT15 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT16",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT16 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT17",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT17 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT18",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT18 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT19",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT19 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT20",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT20 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT21",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT21 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT22",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT22 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT23",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT23 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT24",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT24 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT25",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT25 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT26",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT26 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT27",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT27 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT28",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT28 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT29",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT29 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "CT30",
+            eci03: "C",
+            eci06: "6R",
+            ta_eci001: "C01_CT2",
+            area_name: "輾牙CT2",
+            fullname: "CT30 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D01",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D01 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D02",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D02 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D03",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D03 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D04",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D04 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D05",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D05 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D06",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D06 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D07",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D07 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D08",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D08 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D09",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D09 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D10",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D10 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D11",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D11 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D12",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D12 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D13",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D13 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D14",
+            eci03: "A1",
+            eci06: "1576",
+            ta_eci001: "A01_D1",
+            area_name: "打頭D1",
+            fullname: "D14 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D16",
+            eci03: "A1",
+            eci06: "20102",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D16 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D17",
+            eci03: "A1",
+            eci06: "20102",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D17 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D18",
+            eci03: "A1",
+            eci06: "20102",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D18 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D19",
+            eci03: "A1",
+            eci06: "20102",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D19 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D20",
+            eci03: "A1",
+            eci06: "20102",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D20 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D21",
+            eci03: "A1",
+            eci06: "1576",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D21 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D22",
+            eci03: "A1",
+            eci06: "2076",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D22 2076",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D23",
+            eci03: "A1",
+            eci06: "2076",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D23 2076",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D24",
+            eci03: "A1",
+            eci06: "1564",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D24 1564",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "D25",
+            eci03: "A1",
+            eci06: "ZH-25102",
+            ta_eci001: "A01_D2",
+            area_name: "打頭D2",
+            fullname: "D25 ZH-25102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT01",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT01 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT02",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT02 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT03",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT03 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT04",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT04 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT05",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT05 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT06",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT06 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT07",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT07 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT08",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT08 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT09",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT09 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT10",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT10 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT11",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT11 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT12",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT12 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT13",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT13 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT14",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT1",
+            area_name: "輾牙DT1",
+            fullname: "DT14 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT15",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT15 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT16",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT16 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT17",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT17 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT18",
+            eci03: "C1",
+            eci06: "6R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT18 6R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT19",
+            eci03: "C1",
+            eci06: "8R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT19 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT20",
+            eci03: "C1",
+            eci06: "8R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT20 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT21",
+            eci03: "C1",
+            eci06: "8R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT21 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT22",
+            eci03: "C1",
+            eci06: "8R",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT22 8R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT23",
+            eci03: "C1",
+            eci06: "8R-85",
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT23 8R-85",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "DT24",
+            eci03: "C1",
+            eci06: null,
+            ta_eci001: "C01_DT2",
+            area_name: "輾牙DT2",
+            fullname: "DT24",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E01",
+            eci03: "A",
+            eci06: "ZH-25102",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E01 ZH-25102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E02",
+            eci03: "A",
+            eci06: "1576",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E02 1576",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E03",
+            eci03: "A",
+            eci06: "25102",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E03 25102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E04",
+            eci03: "A",
+            eci06: "25102",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E04 25102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E05",
+            eci03: "A",
+            eci06: "20102",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E05 20102",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E06",
+            eci03: "A",
+            eci06: "25153",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E06 25153",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E07",
+            eci03: "A",
+            eci06: "25153",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E07 25153",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E08",
+            eci03: "A",
+            eci06: "25204",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E08 25204",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E09",
+            eci03: "A",
+            eci06: "25306",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E09 25306",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E10",
+            eci03: "A",
+            eci06: "25306",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E10 25306",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "E11",
+            eci03: "A",
+            eci06: "25250",
+            ta_eci001: "A01_E",
+            area_name: "打頭E",
+            fullname: "E11 25250",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "EF02",
+            eci03: "A",
+            eci06: "13B",
+            ta_eci001: "A01_EF",
+            area_name: "多沖EF",
+            fullname: "EF02 13B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "EF03",
+            eci03: "A",
+            eci06: "13B",
+            ta_eci001: "A01_EF",
+            area_name: "多沖EF",
+            fullname: "EF03 13B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "EF04",
+            eci03: "A",
+            eci06: "13B",
+            ta_eci001: "A01_EF",
+            area_name: "多沖EF",
+            fullname: "EF04 13B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "EF05",
+            eci03: "A",
+            eci06: "13B",
+            ta_eci001: "A01_EF",
+            area_name: "多沖EF",
+            fullname: "EF05 13B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "EF06",
+            eci03: "A",
+            eci06: "13B",
+            ta_eci001: "A01_EF",
+            area_name: "多沖EF",
+            fullname: "EF06 13B",
+            stations: ["A01(打頭)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET01",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET01 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET02",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET02 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET03",
+            eci03: "C",
+            eci06: "10R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET03 10R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET04",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET04 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET05",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET05 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET06",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET06 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET07",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET07 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "ET08",
+            eci03: "C",
+            eci06: "12R",
+            ta_eci001: "C01_ET",
+            area_name: "輾牙ET",
+            fullname: "ET08 12R",
+            stations: ["C01(輾牙)", "J01(輾溝)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "HT001",
+            eci03: "H01",
+            eci06: "熱處理線1",
+            ta_eci001: "HT",
+            area_name: "熱處理區",
+            fullname: "HT001 熱處理線1",
+            stations: ["H01(滲碳熱處理)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "HT001T",
+            eci03: "H02",
+            eci06: "熱處理線1(調質)",
+            ta_eci001: "HT",
+            area_name: "熱處理區",
+            fullname: "HT001T 熱處理線1(調質)",
+            stations: ["H01(滲碳熱處理)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "HT002",
+            eci03: "H01",
+            eci06: "熱處理線2",
+            ta_eci001: "HT",
+            area_name: "熱處理區",
+            fullname: "HT002 熱處理線2",
+            stations: ["H01(滲碳熱處理)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "HT002T",
+            eci03: "H02",
+            eci06: "熱處理線2(調質)",
+            ta_eci001: "HT",
+            area_name: "熱處理區",
+            fullname: "HT002T 熱處理線2(調質)",
+            stations: ["H01(滲碳熱處理)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "HT003",
+            eci03: "H01",
+            eci06: "熱處理線3",
+            ta_eci001: "HT",
+            area_name: "熱處理區",
+            fullname: "HT003 熱處理線3",
+            stations: ["H01(滲碳熱處理)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "HT003T",
+            eci03: "H02",
+            eci06: "熱處理線3(調質)",
+            ta_eci001: "HT",
+            area_name: "熱處理區",
+            fullname: "HT003T 熱處理線3(調質)",
+            stations: ["H01(滲碳熱處理)"],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-01",
+            eci03: "M02",
+            eci06: "炖爐B1(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-01 炖爐B1(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-02",
+            eci03: "M02",
+            eci06: "炖爐B2(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-02 炖爐B2(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-03",
+            eci03: "M02",
+            eci06: "炖爐B3(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-03 炖爐B3(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-04",
+            eci03: "M02",
+            eci06: "炖爐B4(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-04 炖爐B4(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-05",
+            eci03: "M02",
+            eci06: "炖爐B5(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-05 炖爐B5(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-06",
+            eci03: "M02",
+            eci06: "炖爐B6(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-06 炖爐B6(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-07",
+            eci03: "M02",
+            eci06: "炖爐B7(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-07 炖爐B7(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M02-08",
+            eci03: "M02",
+            eci06: "炖爐B8(廠商:振昌)",
+            ta_eci001: "M02",
+            area_name: "線材廠炖爐區",
+            fullname: "M02-08 炖爐B8(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A1",
+            eci03: "M1",
+            eci06: "直線式伸線機(6模)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A1 直線式伸線機(6模)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A10",
+            eci03: "M1",
+            eci06: "倒吊式伸線機(600mm)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A10 倒吊式伸線機(600mm)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A2",
+            eci03: "M1",
+            eci06: "直線式伸線機(3模)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A2 直線式伸線機(3模)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A3",
+            eci03: "M1",
+            eci06: "直線式伸線機(4模)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A3 直線式伸線機(4模)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A4",
+            eci03: "M1",
+            eci06: "直線式伸線機(6模)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A4 直線式伸線機(6模)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A5",
+            eci03: "M1",
+            eci06: "直線式伸線機(5模)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A5 直線式伸線機(5模)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A6",
+            eci03: "M1",
+            eci06: "直線式伸線機(6模)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A6 直線式伸線機(6模)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A7",
+            eci03: "M1",
+            eci06: "倒吊式伸線機(600mm)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A7 倒吊式伸線機(600mm)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A8",
+            eci03: "M1",
+            eci06: "倒吊式伸線機(800mm)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A8 倒吊式伸線機(800mm)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M1-A9",
+            eci03: "M1",
+            eci06: "倒吊式伸線機(1000mm)",
+            ta_eci001: "M1",
+            area_name: "",
+            fullname: "M1-A9 倒吊式伸線機(1000mm)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-01",
+            eci03: "M2",
+            eci06: "炖爐B1(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-01 炖爐B1(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-02",
+            eci03: "M2",
+            eci06: "炖爐B2(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-02 炖爐B2(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-03",
+            eci03: "M2",
+            eci06: "炖爐B3(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-03 炖爐B3(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-04",
+            eci03: "M2",
+            eci06: "炖爐B4(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-04 炖爐B4(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-05",
+            eci03: "M2",
+            eci06: "炖爐B5(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-05 炖爐B5(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-06",
+            eci03: "M2",
+            eci06: "炖爐B6(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-06 炖爐B6(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-07",
+            eci03: "M2",
+            eci06: "炖爐B7(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-07 炖爐B7(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M2-08",
+            eci03: "M2",
+            eci06: "炖爐B8(廠商:振昌)",
+            ta_eci001: "M2",
+            area_name: "",
+            fullname: "M2-08 炖爐B8(廠商:振昌)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A1",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A1 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A10",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A10 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A11",
+            eci03: "M4",
+            eci06: "倒吊式伸線機(600mm)",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A11 倒吊式伸線機(600mm)",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A2",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A2 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A3",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A3 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A4",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A4 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A5",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A5 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A6",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A6 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A7",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A7 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A8",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A8 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+          {
+            eci01: "M4-A9",
+            eci03: "M4",
+            eci06: "精抽伸線機",
+            ta_eci001: "M4",
+            area_name: "",
+            fullname: "M4-A9 精抽伸線機",
+            stations: [],
+            filter_gap: false,
+            is_new: false,
+          },
+        ],
+      };
+
+      const COPY_TOAST_DURATION_MS = 1200;
+      const THEME_STORAGE_KEY = "machineTableTheme";
+      const THEME_DARK = "factory";
+      const THEME_LIGHT = "factory-light";
+      const TOOLTIP_GAP_PX = 8;
+      const TOOLTIP_EDGE_MARGIN_PX = 8;
+      const OUTSIDE_GROUP_KEY = "OUTSIDE";
+      const OUTSIDE_GROUP_LABEL = "非站別體系（M1/M2/M4）";
+
+      let currentStation = "all";
+      let onlyNewMachines = false;
+      const collapsedGroups = new Set();
+      const machineTipContent = {};
+
+      function init() {
+        initThemeToggle();
+
+        const machines = rawData.data;
+
+        const totals = machines.reduce(
+          (acc, m) => {
+            if (m.stations.length === 0) acc.outside++;
+            else if (m.stations.length === 1) acc.single++;
+            else acc.merged++;
+
+            const spec = m.eci06 || "未提供規格";
+            acc.eci06Stats[spec] = (acc.eci06Stats[spec] || 0) + 1;
+            return acc;
+          },
+          { single: 0, merged: 0, outside: 0, eci06Stats: {} },
+        );
+
+        document.getElementById("statTotal").innerText = machines.length;
+        document.getElementById("statSingle").innerText = totals.single;
+        document.getElementById("statMerged").innerText = totals.merged;
+        document.getElementById("statOutside").innerText = totals.outside;
+
+        renderEci06Rank(totals.eci06Stats);
+        renderTable(groupByArea(machines));
+        registerTooltipContent(machines);
+        attachChipTooltips();
+        initColumnToggles();
+
+        document
+          .getElementById("searchInput")
+          .addEventListener("input", runFilters);
+        document
+          .getElementById("searchClear")
+          .addEventListener("click", clearSearch);
+      }
+
+      function initThemeToggle() {
+        document.getElementById("themeToggle").addEventListener("click", () => {
+          const next =
+            document.documentElement.getAttribute("data-theme") === THEME_DARK
+              ? THEME_LIGHT
+              : THEME_DARK;
+          document.documentElement.setAttribute("data-theme", next);
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        });
+      }
+
+      function initColumnToggles() {
+        document.querySelectorAll("[data-col-toggle]").forEach((checkbox) => {
+          const col = checkbox.getAttribute("data-col-toggle");
+          applyColumnVisibility(col, checkbox.checked);
+          checkbox.addEventListener("change", () =>
+            applyColumnVisibility(col, checkbox.checked),
+          );
+        });
+      }
+
+      function applyColumnVisibility(col, visible) {
+        document
+          .querySelectorAll(`[data-col="${col}"]`)
+          .forEach((el) => el.classList.toggle("col-hidden", !visible));
+      }
+
+      function groupByArea(machines) {
+        const group = {};
+        machines.forEach((m) => {
+          if (!group[m.ta_eci001]) group[m.ta_eci001] = [];
+          group[m.ta_eci001].push(m);
+        });
+        Object.values(group).forEach((list) =>
+          list.sort((a, b) =>
+            a.eci01.localeCompare(b.eci01, undefined, { numeric: true }),
+          ),
+        );
+        return group;
+      }
+
+      function renderEci06Rank(stats) {
+        const container = document.getElementById("eci06Rank");
+        const sorted = Object.entries(stats).sort((a, b) => b[1] - a[1]);
+        const maxCount = sorted.length ? sorted[0][1] : 1;
+
+        container.innerHTML = sorted
+          .map(
+            ([spec, count]) => `
+            <div>
+                <div class="flex justify-between items-baseline text-sm mb-1">
+                    <span class="font-mono-data truncate text-strong" style="max-width: 12rem;" title="${spec}">${spec}</span>
+                    <span class="font-mono-data text-subtle">${count} 台</span>
+                </div>
+                <div class="rank-bar"><span style="width:${(count / maxCount) * 100}%"></span></div>
+            </div>
+        `,
+          )
+          .join("");
+      }
+
+      //* 站別分組 key：合併站用「A01(標籤)/B01(標籤)」原樣當 key，無站別機台歸到固定的 OUTSIDE 群組
+      function stationGroupKeyFor(stationSet) {
+        return stationSet.length ? stationSet.join("/") : OUTSIDE_GROUP_KEY;
+      }
+
+      function stationGroupLabelFor(key) {
+        return key === OUTSIDE_GROUP_KEY ? OUTSIDE_GROUP_LABEL : key;
+      }
+
+      //* 排序依據：取 key 開頭的站別代碼（A01、B01...），OUTSIDE 固定排最後
+      function stationSortKey(key) {
+        if (key === OUTSIDE_GROUP_KEY) return "ZZZZ";
+        const match = key.match(/^([A-Z]\d+)/);
+        return match ? match[1] : key;
+      }
+
+      function buildMachineChip(m) {
+        let extraClass = "";
+        if (m.stations.length === 0) extraClass = "is-outside";
+        if (m.is_new) extraClass += " is-new";
+
+        return `
+            <span class="machine-chip ${extraClass} inline-flex items-center px-2 py-1 m-0.5 rounded" data-eci01="${m.eci01}" onclick="copyToClipboard('${m.eci01}', event)">
+                ${m.is_new ? '<span style="color:var(--accent);">NEW</span> ' : ""}${m.eci01}
+            </span>
+        `;
+      }
+
+      function registerTooltipContent(machines) {
+        machines.forEach((m) => {
+          const alertLine =
+            m.stations.length === 0
+              ? "非 A01~J01 站別體系（eci03=" +
+                m.eci03 +
+                "，伸線前處理特殊代號）"
+              : "對應站別：" + m.stations.join("、");
+
+          machineTipContent[m.eci01] =
+            `<b>${m.fullname}</b><br>規格：${m.eci06 || "NULL"}<br>eci03：${m.eci03} ｜ 區域：${m.ta_eci001}<br>${alertLine}（點擊複製代號）`;
+        });
+      }
+
+      function attachChipTooltips() {
+        document.querySelectorAll(".machine-chip").forEach((chip) => {
+          chip.setAttribute("tabindex", "0");
+          chip.addEventListener("mouseenter", () => showTooltip(chip));
+          chip.addEventListener("mouseleave", hideTooltip);
+          chip.addEventListener("focus", () => showTooltip(chip));
+          chip.addEventListener("blur", hideTooltip);
+        });
+      }
+
+      //* 全域 tooltip 用 position:fixed 掛在 body 上，不會被任何祖先容器的 overflow 裁切；
+      //* 靠近視窗頂端時自動改往下開，避免蓋到上方區塊或被裁掉。
+      function showTooltip(chip) {
+        const content = machineTipContent[chip.dataset.eci01];
+        if (!content) return;
+
+        const tooltip = document.getElementById("globalTooltip");
+        tooltip.innerHTML = content;
+        tooltip.classList.add("is-visible");
+
+        const chipRect = chip.getBoundingClientRect();
+        const tooltipRect = tooltip.getBoundingClientRect();
+        const openBelow =
+          chipRect.top < tooltipRect.height + TOOLTIP_GAP_PX * 2;
+
+        const top = openBelow
+          ? chipRect.bottom + TOOLTIP_GAP_PX
+          : chipRect.top - tooltipRect.height - TOOLTIP_GAP_PX;
+        let left = chipRect.left + chipRect.width / 2 - tooltipRect.width / 2;
+        left = Math.max(
+          TOOLTIP_EDGE_MARGIN_PX,
+          Math.min(
+            left,
+            window.innerWidth - tooltipRect.width - TOOLTIP_EDGE_MARGIN_PX,
+          ),
+        );
+
+        tooltip.style.top = `${top}px`;
+        tooltip.style.left = `${left}px`;
+      }
+
+      function hideTooltip() {
+        document.getElementById("globalTooltip").classList.remove("is-visible");
+      }
+
+      function buildGroupHeaderRow(groupKey, count) {
+        return `
+            <tr class="station-group-row" data-station-group="${groupKey}" onclick="toggleGroupCollapse('${groupKey}')">
+                <td colspan="100%">
+                    <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="display:inline-block; vertical-align:middle; margin-right:6px;"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 6l6 6-6 6"/></svg>
+                    <span class="text-strong font-medium">${stationGroupLabelFor(groupKey)}</span>
+                    <span class="text-subtle font-mono-data text-sm ml-2">${count} 台</span>
+                </td>
+            </tr>
+        `;
+      }
+
+      function buildAreaRow(entry) {
+        const { areaName, machines, groupKey } = entry;
+        const areaLabel = machines[0].area_name
+          ? `${areaName}｜${machines[0].area_name}`
+          : areaName;
+        const hasNew = machines.some((m) => m.is_new);
+        const badgesHtml = machines.map(buildMachineChip).join("");
+
+        return `
+            <tr data-station-group="${groupKey}" data-new="${hasNew}">
+                <td class="pl-8"><strong class="text-strong">${areaLabel}</strong></td>
+                <td class="font-mono-data text-muted" data-col="count">${machines.length}</td>
+                <td class="col-hidden" data-col="detail">${badgesHtml}</td>
+            </tr>
+        `;
+      }
+
+      function renderTable(groupedByArea) {
+        const areaEntries = Object.keys(groupedByArea)
+          .sort()
+          .map((areaName) => {
+            const machines = groupedByArea[areaName];
+            const stationSet = [
+              ...new Set(machines.flatMap((m) => m.stations)),
+            ];
+            return {
+              areaName,
+              machines,
+              groupKey: stationGroupKeyFor(stationSet),
+            };
+          });
+
+        const byGroup = {};
+        areaEntries.forEach((entry) => {
+          (byGroup[entry.groupKey] = byGroup[entry.groupKey] || []).push(entry);
+        });
+
+        const groupKeys = Object.keys(byGroup).sort((a, b) =>
+          stationSortKey(a).localeCompare(stationSortKey(b)),
+        );
+
+        document.getElementById("tableBody").innerHTML = groupKeys
+          .map((groupKey) => {
+            const entries = byGroup[groupKey];
+            const totalCount = entries.reduce(
+              (sum, e) => sum + e.machines.length,
+              0,
+            );
+            return (
+              buildGroupHeaderRow(groupKey, totalCount) +
+              entries.map(buildAreaRow).join("")
+            );
+          })
+          .join("");
+
+        renderStationChips(groupKeys);
+      }
+
+      function renderStationChips(groupKeys) {
+        const chipKeys = ["all", ...groupKeys];
+        document.getElementById("stationChips").innerHTML = chipKeys
+          .map((key) => {
+            const label =
+              key === "all" ? "全部站別" : stationGroupLabelFor(key);
+            const activeClass = key === currentStation ? "is-active" : "";
+            return `<button type="button" class="btn btn-sm tab-filter-btn ${activeClass}" onclick="setStationFilter('${key}', this)">${label}</button>`;
+          })
+          .join("");
+      }
+
+      function setStationFilter(key, btn) {
+        currentStation = key;
+        document
+          .querySelectorAll("#stationChips .tab-filter-btn")
+          .forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        runFilters();
+      }
+
+      function toggleNewOnly(btn) {
+        onlyNewMachines = !onlyNewMachines;
+        btn.classList.toggle("is-active", onlyNewMachines);
+        runFilters();
+      }
+
+      function toggleGroupCollapse(groupKey) {
+        if (collapsedGroups.has(groupKey)) collapsedGroups.delete(groupKey);
+        else collapsedGroups.add(groupKey);
+        runFilters();
+      }
+
+      function runFilters() {
+        const keyword = document
+          .getElementById("searchInput")
+          .value.trim()
+          .toLowerCase();
+        document
+          .getElementById("searchClear")
+          .classList.toggle("hidden", keyword.length === 0);
+
+        const visibleCountByGroup = {};
+
+        document
+          .querySelectorAll("#mainTable tbody tr:not(.station-group-row)")
+          .forEach((row) => {
+            const stationGroup = row.dataset.stationGroup;
+            const matchStation =
+              currentStation === "all" || stationGroup === currentStation;
+            const matchNew = !onlyNewMachines || row.dataset.new === "true";
+            const matchKeyword =
+              keyword.length === 0 ||
+              row.textContent.toLowerCase().includes(keyword);
+            const matchesFilter = matchStation && matchNew && matchKeyword;
+            const isCollapsed = collapsedGroups.has(stationGroup);
+
+            row.classList.toggle("hidden-row", !matchesFilter || isCollapsed);
+            if (matchesFilter)
+              visibleCountByGroup[stationGroup] =
+                (visibleCountByGroup[stationGroup] || 0) + 1;
+          });
+
+        document
+          .querySelectorAll("#mainTable tbody tr.station-group-row")
+          .forEach((row) => {
+            const stationGroup = row.dataset.stationGroup;
+            row.classList.toggle(
+              "hidden-row",
+              !visibleCountByGroup[stationGroup],
+            );
+            row.classList.toggle(
+              "is-collapsed",
+              collapsedGroups.has(stationGroup),
+            );
+          });
+      }
+
+      function clearSearch() {
+        const input = document.getElementById("searchInput");
+        input.value = "";
+        input.focus();
+        runFilters();
+      }
+
+      function copyToClipboard(text, evt) {
+        navigator.clipboard
+          .writeText(text)
+          .then(() => showCopiedToast(evt.currentTarget))
+          .catch((err) => console.error("無法複製", err));
+      }
+
+      function showCopiedToast(chipEl) {
+        const toast = document.createElement("span");
+        toast.textContent = "已複製";
+        toast.style.cssText =
+          "position:absolute;bottom:130%;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-fg);font-size:0.72rem;padding:2px 6px;border-radius:3px;white-space:nowrap;pointer-events:none;";
+        chipEl.appendChild(toast);
+        setTimeout(() => toast.remove(), COPY_TOAST_DURATION_MS);
+      }
+
+      init();
+    </script>
+  </body>
+</html>

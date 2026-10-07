@@ -15,7 +15,7 @@ const targetIssue = process.argv[2] ?? "";
 const maxIterations = Number(process.argv[3]) || 30;
 
 await run({
-  agent: claudeCode("claude-sonnet-5", { effort: "medium" }),
+  agent: claudeCode("claude-sonnet-5-5", { effort: "medium" }),
   sandbox: docker(),
   promptFile: "./.sandcastle/prompt.md",
   promptArgs: {

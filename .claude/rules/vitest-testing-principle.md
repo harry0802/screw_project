@@ -77,7 +77,11 @@ it("fetches the user by id", async () => {
 
 it("伺服器 500 時應回傳友善錯誤", async () => {
   // Arrange
-  server.use(http.get("https://example.com/user", () => HttpResponse.json(null, { status: 500 })));
+  server.use(
+    http.get("https://example.com/user", () =>
+      HttpResponse.json(null, { status: 500 }),
+    ),
+  );
 
   // Act & Assert
   await expect(fetchUser("abc-123")).rejects.toThrow("無法取得使用者資料");

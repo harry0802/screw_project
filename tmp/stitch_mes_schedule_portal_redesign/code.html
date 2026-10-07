@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+
+<html lang="zh-TW"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>宏穎企業 - MES 製造執行系統 - 現場人員排班表</title>
+<!-- Tailwind CSS v3 with Plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Custom Config -->
+<script data-purpose="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              blue: '#0d6efd',
+              navy: '#0052cc',
+              dark: '#0f2942',
+              light: '#f4f6f9'
+            },
+            mes: {
+              topbar: '#1877f2',
+              cardborder: '#e2e8f0'
+            }
+          }
+        }
+      }
+    }
+  </script>
+<!-- Font Awesome for clean industrial symbols -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
+<style data-purpose="layout-and-utilities">
+    /* Custom subtle scrollbars & typography tweaks */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans TC", sans-serif;
+      background-color: #f0f2f5;
+      color: #1e293b;
+    }
+    .mes-subtle-border {
+      border: 1px solid #e2e8f0;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100">
+<!-- BEGIN: CompanyMasterHeader -->
+<!-- 宏穎企業頂部系統導航 (既有系統 Fixed Header) -->
+<header class="bg-white border-b border-slate-200 sticky top-0 z-50">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+<div class="flex items-center justify-between h-16">
+<!-- Logo & 公司名 -->
+<div class="flex items-center space-x-3">
+<div class="w-10 h-10 rounded-full border-2 border-blue-800 flex items-center justify-center font-black text-blue-900 text-lg tracking-tighter shadow-sm bg-white">
+            HR
+          </div>
+<div>
+<h1 class="text-xl font-bold tracking-tight text-slate-800 leading-none">宏穎企業股份有限公司</h1>
+<span class="text-xs font-semibold text-slate-500 tracking-wider">MES 製造執行系統</span>
+</div>
+</div>
+<!-- 右上方身份與狀態 -->
+<div class="flex items-center space-x-4 text-xs sm:text-sm text-slate-600">
+<div class="hidden md:flex items-center bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200">
+<span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-2 animate-pulse"></span>
+<span>系統狀態：連線正常</span>
+</div>
+<div class="flex items-center bg-blue-50 text-blue-800 px-3 py-1.5 rounded-md border border-blue-200 font-medium">
+<i class="fa-solid fa-user-gear mr-2 text-blue-600"></i>
+<span>打頭組 陳文維 外勞</span>
+<i class="fa-solid fa-caret-down ml-2 text-xs text-blue-400"></i>
+</div>
+</div>
+</div>
+</div>
+<!-- 藍色主選單導航列 (承襲公司現行樣式) -->
+<nav class="bg-[#1877f2] text-white px-4 sm:px-6 lg:px-8 shadow-sm">
+<div class="max-w-7xl mx-auto flex items-center justify-between text-sm font-medium">
+<div class="flex items-center space-x-1 sm:space-x-2">
+<a class="px-3 py-2.5 hover:bg-blue-600/70 transition-colors text-white/90" href="#">排程</a>
+<a class="px-3 py-2.5 bg-blue-700 text-white font-semibold flex items-center shadow-[inset_0_-2px_0_0_white]" href="#">
+<i class="fa-regular fa-calendar-check mr-1.5"></i>排班
+        </a>
+<div class="relative group">
+<button class="px-3 py-2.5 hover:bg-blue-600/70 text-white/90 flex items-center">
+            品質管理 <i class="fa-solid fa-caret-down ml-1 text-xs opacity-75"></i>
+</button>
+</div>
+<div class="relative group">
+<button class="px-3 py-2.5 hover:bg-blue-600/70 text-white/90 flex items-center">
+            (舊) ERP <i class="fa-solid fa-caret-down ml-1 text-xs opacity-75"></i>
+</button>
+</div>
+<div class="relative group">
+<button class="px-3 py-2.5 hover:bg-blue-600/70 text-white/90 flex items-center">
+            維護 <i class="fa-solid fa-caret-down ml-1 text-xs opacity-75"></i>
+</button>
+</div>
+</div>
+<!-- 現場當下時間日期，跟排班表的日期資訊互相對照用 -->
+<div class="hidden md:flex items-center text-xs text-white/80 font-mono tabular-nums tracking-wide" data-purpose="live-clock">
+<i class="fa-regular fa-clock mr-2 text-white/60"></i>
+<span data-role="clock-date"></span>
+<span class="mx-2 text-white/40">|</span>
+<span data-role="clock-time"></span>
+</div>
+</div>
+</nav>
+</header>
+<!-- END: CompanyMasterHeader -->
+<!-- BEGIN: MainContentWrapper -->
+<!-- 麵包屑導航與自適應流體內容區 (100% Fluid Container，兼顧任何外部寬度) -->
+<main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+<!-- 麵包屑導航 -->
+<nav aria-label="Breadcrumb" class="flex items-center text-xs sm:text-sm text-slate-500 mb-3">
+<a class="hover:text-blue-600" href="#">排班</a>
+<span class="mx-2 text-slate-300">/</span>
+<span class="text-slate-800 font-semibold">排班總覽</span>
+</nav>
+<!-- BEGIN: PageHeaderSection -->
+<!-- 頁面標題與核心數據彙整卡片 (整合 Image 2 與 Image 4 的核心優勢) -->
+<section class="bg-white rounded-xl shadow-sm border border-slate-200/90 p-5 sm:p-6 mb-6">
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+<!-- 標題與情境說明 -->
+<div class="space-y-2 max-w-2xl">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="bg-slate-900 text-white text-xs font-semibold px-2.5 py-1 rounded">
+<i class="fa-solid fa-file-excel mr-1 text-emerald-400"></i> EXCEL 排班電子化・人員出勤門戶
+            </span>
+<span class="bg-blue-50 text-blue-700 text-xs font-semibold px-2.5 py-1 rounded border border-blue-200">
+<i class="fa-regular fa-calendar-days mr-1"></i> 本週班表 03/17 - 03/23
+            </span>
+</div>
+<div class="flex items-baseline gap-3">
+<h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+              現場人員排班表首頁
+            </h2>
+<span class="text-slate-400 font-normal text-sm sm:text-base">/ Staff Scheduling</span>
+</div>
+<p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            各課別現場人員出勤與班別工時安排（Excel 電子化導覽）。點選下方課別即可查閱機台站別對應之早班、中班、加班名冊及調班紀錄。
+          </p>
+</div>
+<!-- 關鍵出勤速覽膠囊數據 (KPI Summary) -->
+<div class="flex items-center gap-3 sm:gap-4 bg-slate-50/80 p-3 rounded-xl border border-slate-200 flex-wrap sm:flex-nowrap">
+<!-- 在籍技術人員 -->
+<div class="px-3 border-r border-slate-200">
+<div class="text-xs text-slate-500 font-medium">本週在籍技術人員</div>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="text-2xl font-black text-slate-800">46</span>
+<span class="text-xs text-slate-500">人</span>
+</div>
+<div class="text-[11px] text-blue-600 font-semibold mt-0.5">3 大課別全數建檔</div>
+</div>
+<!-- 今日出勤人次 -->
+<div class="px-3 border-r border-slate-200">
+<div class="text-xs text-slate-500 font-medium">今日已排班人次</div>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="text-2xl font-black text-emerald-600">43</span>
+<span class="text-xs text-slate-500">人到崗</span>
+</div>
+<div class="text-[11px] text-slate-500 mt-0.5">早班 28 / 中班 15</div>
+</div>
+<!-- 請假代班待辦 -->
+<div class="px-3">
+<div class="text-xs text-slate-500 font-medium">待確認請假 / 代班</div>
+<div class="flex items-baseline gap-1 mt-0.5">
+<span class="text-2xl font-black text-amber-500">3</span>
+<span class="text-xs text-slate-500">筆單據</span>
+</div>
+<div class="text-[11px] text-amber-600 font-medium mt-0.5">2 事假已安排互調</div>
+</div>
+</div>
+</div>
+<!-- 快速篩選與狀態橫幅列 -->
+<div class="mt-6 pt-4 border-t border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+<div class="flex items-center bg-blue-50 text-blue-800 px-3.5 py-2 rounded-lg text-xs font-medium border border-blue-100/80">
+<i class="fa-solid fa-circle-info mr-2 text-blue-600 text-sm"></i>
+<span>目前為檢視模式（唯讀）。如需手動調整班表、修改技術員排休或匯出月度 Excel 總表，請聯繫生管課排班窗口。</span>
+</div>
+<div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg self-start md:self-auto text-xs font-medium text-slate-600">
+<button class="bg-white text-blue-700 px-3 py-1.5 rounded-md shadow-xs font-semibold">全部班別</button>
+<button class="px-3 py-1.5 hover:text-slate-900 transition-colors">早班 (08:00-17:00)</button>
+<button class="px-3 py-1.5 hover:text-slate-900 transition-colors">中班 (16:30-01:00)</button>
+<button class="px-3 py-1.5 hover:text-slate-900 transition-colors">加班與調班</button>
+</div>
+</div>
+</section>
+<!-- END: PageHeaderSection -->
+<!-- BEGIN: DepartmentScheduleCards -->
+<!-- 三大課別排班核心入口卡片 -->
+<section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8" data-purpose="department-cards-grid">
+<!-- 卡片 1: 打頭課 (Heading Dept) -->
+<article class="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group">
+<div>
+<!-- 卡片頂部條目資訊 -->
+<div class="p-6 border-b border-slate-100">
+<div class="flex items-start justify-between mb-4">
+<!-- 工程語意打頭衝棒圖標 -->
+<div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl font-bold group-hover:scale-105 group-hover:bg-blue-600 group-hover:text-white transition-all">
+<i class="fa-solid fa-hammer"></i>
+</div>
+<div class="text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>本週班表已發佈
+                </span>
+<span class="block text-[11px] font-mono text-slate-400 mt-1">CODE: HEADING</span>
+</div>
+</div>
+<h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              打頭課
+              <span class="text-xs font-medium text-slate-400">Heading Dept</span>
+</h3>
+<p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              E1~E11 機台對應之正副手技術人員班表。支援常態早中雙班配班、技術員每週調機與平日/週末加班登記。
+            </p>
+</div>
+<!-- 課別關鍵出勤與崗位指標 -->
+<div class="p-6 bg-slate-50/50 space-y-3 text-xs">
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">課別編制人數</span>
+<span class="font-bold text-slate-800">18 名技術員</span>
+</div>
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">對應機台崗位</span>
+<span class="font-bold text-slate-800">11 站 (E01 - E11)</span>
+</div>
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">排班模式</span>
+<span class="font-semibold text-blue-700">常態雙班 (早班 / 中班)</span>
+</div>
+<div class="flex justify-between items-center py-1">
+<span class="text-slate-500">今日出勤狀態</span>
+<span class="font-bold text-slate-800">
+                應到 18 / <span class="text-emerald-600">實到 17</span> <span class="text-amber-600">(1 請假)</span>
+</span>
+</div>
+</div>
+</div>
+<!-- 進入按鈕 -->
+<div class="p-4 bg-white border-t border-slate-100">
+<a class="w-full inline-flex items-center justify-center px-4 py-2.5 bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-200 group-hover:bg-blue-600 group-hover:text-white" href="#">
+<span>開啟排班表 (Excel 檢視)</span>
+<i class="fa-solid fa-arrow-right ml-2 text-xs group-hover:translate-x-1 transition-transform"></i>
+</a>
+</div>
+</article>
+<!-- 卡片 2: 夾尾與割尾課 (Trim & Cut Dept) -->
+<article class="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group">
+<div>
+<!-- 卡片頂部條目資訊 -->
+<div class="p-6 border-b border-slate-100">
+<div class="flex items-start justify-between mb-4">
+<!-- 精密切削/銑削刃具圖標 -->
+<div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl font-bold group-hover:scale-105 group-hover:bg-indigo-600 group-hover:text-white transition-all">
+<i class="fa-solid fa-scissors"></i>
+</div>
+<div class="text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>本週班表已發佈
+                </span>
+<span class="block text-[11px] font-mono text-slate-400 mt-1">CODE: TRIM_CUT</span>
+</div>
+</div>
+<h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              夾尾 / 割尾課
+              <span class="text-xs font-medium text-slate-400">Trim &amp; Pointing</span>
+</h3>
+<p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Zone A (T01~T08) 與 Zone B (T09~T14) 兩區人員班表。含專任切削技手與巡檢人員配置，支援換刀時段輪休。
+            </p>
+</div>
+<!-- 課別關鍵出勤與崗位指標 -->
+<div class="p-6 bg-slate-50/50 space-y-3 text-xs">
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">課別編制人數</span>
+<span class="font-bold text-slate-800">12 名技術員</span>
+</div>
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">分區分工</span>
+<span class="font-bold text-slate-800">Zone A (7人) / Zone B (5人)</span>
+</div>
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">排班模式</span>
+<span class="font-semibold text-indigo-700">早班固定 / 中夜輪值</span>
+</div>
+<div class="flex justify-between items-center py-1">
+<span class="text-slate-500">今日出勤狀態</span>
+<span class="font-bold text-slate-800">
+                應到 12 / <span class="text-emerald-600 font-bold">全員到勤</span>
+</span>
+</div>
+</div>
+</div>
+<!-- 進入按鈕 -->
+<div class="p-4 bg-white border-t border-slate-100">
+<a class="w-full inline-flex items-center justify-center px-4 py-2.5 bg-slate-100 hover:bg-indigo-600 text-slate-700 hover:text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-200 group-hover:bg-indigo-600 group-hover:text-white" href="#">
+<span>開啟排班表 (Excel 檢視)</span>
+<i class="fa-solid fa-arrow-right ml-2 text-xs group-hover:translate-x-1 transition-transform"></i>
+</a>
+</div>
+</article>
+<!-- 卡片 3: 輾牙課 (Thread Rolling Dept) -->
+<article class="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group">
+<div>
+<!-- 卡片頂部條目資訊 -->
+<div class="p-6 border-b border-slate-100">
+<div class="flex items-start justify-between mb-4">
+<!-- 精密螺紋對滾牙輪圖標 -->
+<div class="w-12 h-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-xl font-bold group-hover:scale-105 group-hover:bg-cyan-600 group-hover:text-white transition-all">
+<i class="fa-solid fa-compact-disc"></i>
+</div>
+<div class="text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>本週班表已發佈
+                </span>
+<span class="block text-[11px] font-mono text-slate-400 mt-1">CODE: THREAD_ROLL</span>
+</div>
+</div>
+<h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              輾牙課
+              <span class="text-xs font-medium text-slate-400">Thread Rolling</span>
+</h3>
+<p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              TR 區 (TR01~TR13) 滾牙師傅與副手人員名冊。清楚標記早中班開工組別、跨線代理人與週末輪休清冊。
+            </p>
+</div>
+<!-- 課別關鍵出勤與崗位指標 -->
+<div class="p-6 bg-slate-50/50 space-y-3 text-xs">
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">課別編制人數</span>
+<span class="font-bold text-slate-800">16 名技術員</span>
+</div>
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">機台站點</span>
+<span class="font-bold text-slate-800">13 站 (TR01 - TR13)</span>
+</div>
+<div class="flex justify-between items-center py-1 border-b border-slate-200/60">
+<span class="text-slate-500">班別時序</span>
+<span class="font-semibold text-cyan-700">A/B 組交替開工</span>
+</div>
+<div class="flex justify-between items-center py-1">
+<span class="text-slate-500">今日出勤狀態</span>
+<span class="font-bold text-slate-800">
+                應到 16 / <span class="text-emerald-600">實到 15</span> <span class="text-blue-600">(1 代班)</span>
+</span>
+</div>
+</div>
+</div>
+<!-- 進入按鈕 -->
+<div class="p-4 bg-white border-t border-slate-100">
+<a class="w-full inline-flex items-center justify-center px-4 py-2.5 bg-slate-100 hover:bg-cyan-600 text-slate-700 hover:text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-200 group-hover:bg-cyan-600 group-hover:text-white" href="#">
+<span>開啟排班表 (Excel 檢視)</span>
+<i class="fa-solid fa-arrow-right ml-2 text-xs group-hover:translate-x-1 transition-transform"></i>
+</a>
+</div>
+</article>
+</section>
+<!-- END: DepartmentScheduleCards -->
+<!-- BEGIN: QuickToolsAndActivitySection -->
+<!-- 底部輔助區：即時異動備忘與排班常用小工具 -->
+<section class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+<!-- 左側 2 欄：近期班表異動與請假代班 -->
+<div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+<div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+<div class="flex items-center space-x-2">
+<span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+<h4 class="text-sm font-bold text-slate-800">近期班表異動與請假代班</h4>
+</div>
+<span class="text-xs text-slate-400">即時出勤備忘</span>
+</div>
+<div class="space-y-3">
+<!-- 異動紀錄 1 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg bg-slate-50/70 hover:bg-slate-50 border border-slate-100">
+<div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-xs shrink-0 mt-0.5">
+<i class="fa-solid fa-user-clock"></i>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between mb-1">
+<span class="text-xs font-bold text-slate-800">
+                  打頭課：張晉嘉 師傅 (03/19 事假中班)
+                </span>
+<span class="text-[11px] text-slate-400">15 分鐘前登記</span>
+</div>
+<p class="text-xs text-slate-500 truncate">
+                E03 機台中班由早班李國強師傅延長加班 2 小時後，由備援技師林建文接手至收班，已於試算表備註。
+              </p>
+</div>
+<span class="text-xs bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-medium border border-emerald-100 shrink-0 self-center">
+              已排定代班
+            </span>
+</div>
+<!-- 異動紀錄 2 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg bg-slate-50/70 hover:bg-slate-50 border border-slate-100">
+<div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center text-xs shrink-0 mt-0.5">
+<i class="fa-solid fa-business-time"></i>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between mb-1">
+<span class="text-xs font-bold text-slate-800">
+                  輾牙課：TR06-TR08 週末早班加班登記
+                </span>
+<span class="text-[11px] text-slate-400">1 小時前登記</span>
+</div>
+<p class="text-xs text-slate-500 truncate">
+                因應週一出貨工單，週六 (03/22) 預計排定 4 名自願加班人員（陳志明、郭育廷、黃俊傑、何文生），工時皆已計入。
+              </p>
+</div>
+<span class="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-medium border border-blue-100 shrink-0 self-center">
+              已完成登記 (4人)
+            </span>
+</div>
+<!-- 異動紀錄 3 -->
+<div class="flex items-start gap-3.5 p-3 rounded-lg bg-slate-50/70 hover:bg-slate-50 border border-slate-100">
+<div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs shrink-0 mt-0.5">
+<i class="fa-solid fa-arrows-split-up-and-left"></i>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between mb-1">
+<span class="text-xs font-bold text-slate-800">
+                  夾尾課：Zone A 與 Zone B 人員互調通知
+                </span>
+<span class="text-[11px] text-slate-400">昨日已確認</span>
+</div>
+<p class="text-xs text-slate-500 truncate">
+                下週第 13 週起，周益誠師傅調至 Zone B 支援銑割工序，Zone B 蔡文彬師傅轉調 Zone A 帶領新進學徒。
+              </p>
+</div>
+<span class="text-xs bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-medium shrink-0 self-center">
+              下週班表預調
+            </span>
+</div>
+</div>
+</div>
+<!-- 右側 1 欄：常用排班小工具快捷鍵 -->
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+<h4 class="text-sm font-bold text-slate-800 flex items-center">
+<i class="fa-solid fa-table-cells mr-2 text-slate-500"></i>常用排班小工具
+            </h4>
+</div>
+<div class="space-y-2.5">
+<!-- 工具 1: 下載 Excel 範本 -->
+<a class="flex items-center justify-between p-3 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-200 transition-colors group" href="#">
+<div class="flex items-center space-x-3">
+<div class="w-8 h-8 rounded bg-white shadow-xs flex items-center justify-center text-emerald-600">
+<i class="fa-solid fa-download"></i>
+</div>
+<div>
+<div class="text-xs font-bold text-slate-800 group-hover:text-blue-700">下載本週空白 Excel 範本</div>
+<div class="text-[11px] text-slate-400">標準格式（.xlsx）包含三大課別工作表</div>
+</div>
+</div>
+<i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500"></i>
+</a>
+<!-- 工具 2: 匯出月度工時總表 -->
+<a class="flex items-center justify-between p-3 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-200 transition-colors group" href="#">
+<div class="flex items-center space-x-3">
+<div class="w-8 h-8 rounded bg-white shadow-xs flex items-center justify-center text-blue-600">
+<i class="fa-solid fa-file-invoice"></i>
+</div>
+<div>
+<div class="text-xs font-bold text-slate-800 group-hover:text-blue-700">匯出月度人員工時總表</div>
+<div class="text-[11px] text-slate-400">自動加總常態工時、加班與津貼統計</div>
+</div>
+</div>
+<i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500"></i>
+</a>
+<!-- 工具 3: 輪班範本 (早中輪調) -->
+<a class="flex items-center justify-between p-3 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-200 transition-colors group" href="#">
+<div class="flex items-center space-x-3">
+<div class="w-8 h-8 rounded bg-white shadow-xs flex items-center justify-center text-purple-600">
+<i class="fa-solid fa-repeat"></i>
+</div>
+<div>
+<div class="text-xs font-bold text-slate-800 group-hover:text-blue-700">常態輪班範本（早中輪調）</div>
+<div class="text-[11px] text-slate-400">一鍵複製上週排班名冊至下週試算表</div>
+</div>
+</div>
+<i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500"></i>
+</a>
+</div>
+</div>
+<!-- 小提示 -->
+<div class="mt-4 pt-3 border-t border-slate-100 flex items-center text-[11px] text-slate-400">
+<i class="fa-regular fa-lightbulb mr-1.5 text-amber-500"></i>
+<span>排班表皆有版本自動還原紀錄，如不慎改動可隨時復原至昨晚存檔點。</span>
+</div>
+</div>
+</section>
+<!-- END: QuickToolsAndActivitySection -->
+</main>
+<!-- END: MainContentWrapper -->
+<!-- BEGIN: FloatingQuickSwitchWidget -->
+<!-- 右下角身份切換與開發者浮動面板 (吻合原系統便利工具) -->
+<aside class="fixed bottom-4 right-4 z-40" data-purpose="dev-identity-switcher">
+<div class="bg-white border border-slate-300 rounded-lg shadow-lg p-3 text-xs flex flex-col gap-1.5 w-48">
+<div class="text-slate-500 font-medium">開發身份切換</div>
+<div class="relative">
+<input class="w-full text-center font-mono font-bold bg-slate-50 border border-slate-200 rounded py-1 px-2 text-slate-700 focus:outline-none" readonly="" type="text" value="F1110802"/>
+</div>
+</div>
+</aside>
+<!-- END: FloatingQuickSwitchWidget -->
+<!-- BEGIN: PageFooter -->
+<footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+<div>© 2025 宏穎企業股份有限公司 HONG YING Enterprise. 版權所有</div>
+<div class="flex items-center space-x-4">
+<span>現場製造執行系統 (MES) 模組 v4.8</span>
+<span class="text-slate-300">|</span>
+<span class="text-emerald-600"><i class="fa-solid fa-cloud-check mr-1"></i>資料已同步</span>
+</div>
+</div>
+</footer>
+<!-- END: PageFooter -->
+<script data-purpose="live-clock">
+  (function () {
+    const dateEl = document.querySelector('[data-role="clock-date"]');
+    const timeEl = document.querySelector('[data-role="clock-time"]');
+    const weekdayZh = ["日", "一", "二", "三", "四", "五", "六"];
+    function render() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      dateEl.textContent = `${y}-${m}-${d}（週${weekdayZh[now.getDay()]}）`;
+      timeEl.textContent = now.toLocaleTimeString("zh-TW", { hour12: false });
+    }
+    render();
+    setInterval(render, 1000);
+  })();
+</script>
+</body></html>
