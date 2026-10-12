@@ -21,8 +21,8 @@ export function loadEnv(): void {
   }
 }
 
-export async function fetchOpenIssues(): Promise<GithubIssue[]> {
-  const url = `https://api.github.com/repos/${process.env.GITHUB_ISSUES_REPO}/issues?state=open&per_page=${ISSUES_PER_PAGE}`;
+async function githubGet<T>(path: string): Promise<T> {
+  const url = `https://api.github.com/repos/${process.env.GITHUB_ISSUES_REPO}${path}`;
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
@@ -33,7 +33,13 @@ export async function fetchOpenIssues(): Promise<GithubIssue[]> {
     throw new Error(
       `${process.env.GITHUB_ISSUES_REPO}: ${res.status} ${res.statusText}`,
     );
-  const issues: GithubIssue[] = await res.json();
+  return res.json();
+}
+
+export async function fetchOpenIssues(): Promise<GithubIssue[]> {
+  const issues = await githubGet<GithubIssue[]>(
+    `/issues?state=open&per_page=${ISSUES_PER_PAGE}`,
+  );
   // GitHub's issues endpoint also returns pull requests — filter those out.
   return issues.filter((issue) => !("pull_request" in issue));
 }
@@ -44,16 +50,15 @@ export function contextLabel(issue: GithubIssue): string {
 }
 
 /**
- * 這次 sandcastle 會不會碰到 laravel：指定票就看那張的 label；自動挑票則只要還有開著的
- * laravel 票就算會（agent 可能挑到它）。查不到 label 時保守回 true，寧可多起一顆 Oracle。
+ * 這次 sandcastle 會不會碰到 laravel：指定票就看那張的 label（開著或已關都算，重驗舊票也要有後端）；
+ * 自動挑票則只要還有開著的 laravel 票就算會（agent 可能挑到它）。查不到 label 時保守回 true，寧可多起一顆 Oracle。
  */
 export async function needsLaravelTests(targetIssue: string): Promise<boolean> {
   try {
     loadEnv();
-    const issues = await fetchOpenIssues();
     const candidates = targetIssue
-      ? issues.filter((issue) => String(issue.number) === targetIssue)
-      : issues;
+      ? [await githubGet<GithubIssue>(`/issues/${targetIssue}`)]
+      : await fetchOpenIssues();
     return candidates.some((issue) => issue.labels.some((l) => l.name === LARAVEL_CONTEXT));
   } catch (error) {
     console.warn(`查不到 issue label，照樣啟動臨時 Oracle：${(error as Error).message}`);
