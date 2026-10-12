@@ -1,47 +1,10 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import * as p from "@clack/prompts";
+
+import { contextLabel, fetchOpenIssues, loadEnv } from "./issues.mts";
 
 // Interactive picker for `.sandcastle/main.mts`.
 // Run with: npx tsx .sandcastle/select.mts
-
-interface GithubIssue {
-  number: number;
-  title: string;
-  labels: Array<{ name: string }>;
-}
-
-function loadEnv(): void {
-  const lines = readFileSync(".sandcastle/.env", "utf-8").split("\n");
-  for (const line of lines) {
-    const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
-    if (!match) continue;
-    const [, key, value] = match;
-    process.env[key] ??= value;
-  }
-}
-
-async function fetchOpenIssues(): Promise<GithubIssue[]> {
-  const url = `https://api.github.com/repos/${process.env.GITHUB_ISSUES_REPO}/issues?state=open`;
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-      Accept: "application/vnd.github+json",
-    },
-  });
-  if (!res.ok)
-    throw new Error(
-      `${process.env.GITHUB_ISSUES_REPO}: ${res.status} ${res.statusText}`,
-    );
-  const issues: GithubIssue[] = await res.json();
-  // GitHub's issues endpoint also returns pull requests — filter those out.
-  return issues.filter((issue) => !("pull_request" in issue));
-}
-
-function contextLabel(issue: GithubIssue): string {
-  const label = issue.labels.find((l) => l.name.startsWith("context:"));
-  return label ? label.name.replace("context:", "") : "?";
-}
 
 function runSandcastle(target: string): void {
   const args = target

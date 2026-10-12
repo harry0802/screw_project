@@ -1,0 +1,62 @@
+import { readFileSync } from "node:fs";
+
+export interface GithubIssue {
+  number: number;
+  title: string;
+  labels: Array<{ name: string }>;
+}
+
+const CONTEXT_PREFIX = "context:";
+const LARAVEL_CONTEXT = `${CONTEXT_PREFIX}laravel`;
+//* GitHub 預設一頁 30 筆，開著的票超過就會漏看
+const ISSUES_PER_PAGE = 100;
+
+export function loadEnv(): void {
+  const lines = readFileSync(".sandcastle/.env", "utf-8").split("\n");
+  for (const line of lines) {
+    const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
+    if (!match) continue;
+    const [, key, value] = match;
+    process.env[key] ??= value;
+  }
+}
+
+export async function fetchOpenIssues(): Promise<GithubIssue[]> {
+  const url = `https://api.github.com/repos/${process.env.GITHUB_ISSUES_REPO}/issues?state=open&per_page=${ISSUES_PER_PAGE}`;
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+      Accept: "application/vnd.github+json",
+    },
+  });
+  if (!res.ok)
+    throw new Error(
+      `${process.env.GITHUB_ISSUES_REPO}: ${res.status} ${res.statusText}`,
+    );
+  const issues: GithubIssue[] = await res.json();
+  // GitHub's issues endpoint also returns pull requests — filter those out.
+  return issues.filter((issue) => !("pull_request" in issue));
+}
+
+export function contextLabel(issue: GithubIssue): string {
+  const label = issue.labels.find((l) => l.name.startsWith(CONTEXT_PREFIX));
+  return label ? label.name.replace(CONTEXT_PREFIX, "") : "?";
+}
+
+/**
+ * 這次 sandcastle 會不會碰到 laravel：指定票就看那張的 label；自動挑票則只要還有開著的
+ * laravel 票就算會（agent 可能挑到它）。查不到 label 時保守回 true，寧可多起一顆 Oracle。
+ */
+export async function needsLaravelTests(targetIssue: string): Promise<boolean> {
+  try {
+    loadEnv();
+    const issues = await fetchOpenIssues();
+    const candidates = targetIssue
+      ? issues.filter((issue) => String(issue.number) === targetIssue)
+      : issues;
+    return candidates.some((issue) => issue.labels.some((l) => l.name === LARAVEL_CONTEXT));
+  } catch (error) {
+    console.warn(`查不到 issue label，照樣啟動臨時 Oracle：${(error as Error).message}`);
+    return true;
+  }
+}
