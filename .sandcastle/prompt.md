@@ -42,7 +42,7 @@ This repo has three independent frontend projects, each with its own package.jso
 Before committing, for each project you modified:
 
 - `mes/` or `work/` — run `pnpm run test` and `pnpm run typecheck` inside that directory.
-- `laravel/` — has no test or typecheck script; run `pnpm run build` instead to validate the change compiles.
+- `laravel/` — run `php artisan test` inside that directory (narrow it while iterating, e.g. `php artisan test --filter=CapacityReviewMonthlyTest`, then run the full suite before committing). The sandbox has its own throwaway Oracle with all migrations applied, so Feature tests that use the `webapp` connection run for real — never say PHPUnit could not be run. If you add a migration, run `php artisan migrate --database=webapp --force` first. Production-only connections (`tiptop`, `hr`, `wip`, …) are deliberately unreachable from the sandbox, so tests that read them fail here — currently one test in `WorkAmendmentFineDrawnEditTest` (fine-drawn heat-no check reads TIPTOP). Treat those as known and say so in your commit notes instead of trying to fix them. Also run `pnpm run build` if you touched frontend assets under `laravel/resources/`.
 - If your changes touch more than one project, run the relevant checks for each one.
 
 # COMMIT
