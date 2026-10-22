@@ -28,7 +28,7 @@ RUN curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/deb
   && apt-get install -y --no-install-recommends \
     php8.4-cli php8.4-common php8.4-dev php-pear \
     php8.4-mbstring php8.4-xml php8.4-curl php8.4-sqlite3 \
-    php8.4-bcmath php8.4-intl php8.4-zip \
+    php8.4-bcmath php8.4-intl php8.4-zip php8.4-ldap \
     libaio1 unzip \
   && rm -rf /var/lib/apt/lists/*
 
@@ -47,7 +47,17 @@ RUN mkdir -p /opt/oracle && cd /opt/oracle \
   && ldconfig
 
 # oci8 對齊 laravel/Dockerfile 的 3.4.0
-RUN printf 'instantclient,%s\n' "${IC_DIR}" | pecl install oci8-3.4.0 \
+#! PECL 的 REST 下載點已下線，pecl install 會回 "No releases available"；改抓 GitHub 原始碼編譯
+#* GitHub tag v3.4 即 3.4.0（php_oci8.h 的 PHP_OCI8_VERSION）
+ARG OCI8_SHA256=1ca31ff9227b4f1ea75b4598d1e6e415e0364302449c7c5b2fa1fd1cfbdb3ec1
+RUN curl -fsSL https://github.com/php/pecl-database-oci8/archive/refs/tags/v3.4.tar.gz -o /tmp/oci8.tar.gz \
+  && echo "${OCI8_SHA256}  /tmp/oci8.tar.gz" | sha256sum -c - \
+  && mkdir /tmp/oci8 && tar -xzf /tmp/oci8.tar.gz -C /tmp/oci8 --strip-components=1 \
+  && cd /tmp/oci8 \
+  && phpize8.4 \
+  && ./configure --with-php-config=php-config8.4 --with-oci8=instantclient,${IC_DIR} \
+  && make -j"$(nproc)" && make install \
+  && cd / && rm -rf /tmp/oci8 /tmp/oci8.tar.gz \
   && echo 'extension=oci8.so' > /etc/php/8.4/mods-available/oci8.ini \
   && phpenmod -v 8.4 oci8 \
   && php -m | grep -q '^oci8$'
