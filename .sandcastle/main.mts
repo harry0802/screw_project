@@ -20,6 +20,16 @@ const maxIterations = Number(process.argv[3]) || 30;
 //* apache 的 gid：laravel/storage、bootstrap/cache 是 48:48 775，agent 要在這個群組才寫得進去
 const APACHE_GID = 48;
 
+//! 沙盒是 bind-mount 本機 repo，bootstrap/cache 跟 dev 容器共用一份。沙盒 composer install 帶 dev 套件（如 Pail），
+//! 寫進共用的套件清單後，dev 容器（--no-dev）開機就找不到 PailServiceProvider；所以沙盒的 Laravel 快取一律寫到容器內的 /tmp。
+const LARAVEL_CACHE_ENV = {
+  APP_PACKAGES_CACHE: "/tmp/laravel-cache-packages.php",
+  APP_SERVICES_CACHE: "/tmp/laravel-cache-services.php",
+  APP_CONFIG_CACHE: "/tmp/laravel-cache-config.php",
+  APP_ROUTES_CACHE: "/tmp/laravel-cache-routes.php",
+  APP_EVENTS_CACHE: "/tmp/laravel-cache-events.php",
+};
+
 //* 臨時 Oracle 吃約 2.4GB RAM、開工多等約 1 分鐘，只有會碰 laravel 的票才起
 //* 起在 run() 外面：sandcastle 每次迭代都重建沙盒，臨時 Oracle 跨迭代共用；它沒有收工 hook，所以自己收
 const oracle = (await needsLaravelTests(targetIssue)) ? await startSandboxOracle() : null;
@@ -28,7 +38,8 @@ try {
     agent: claudeCode("claude-sonnet-5-5", { effort: "medium" }),
     sandbox: docker({
       groups: [APACHE_GID],
-      ...(oracle && { network: oracle.network, env: oracle.env }),
+      env: { ...LARAVEL_CACHE_ENV, ...oracle?.env },
+      ...(oracle && { network: oracle.network }),
     }),
     hooks: oracle
       ? { sandbox: { onSandboxReady: [{ command: LARAVEL_SETUP, timeoutMs: SETUP_TIMEOUT_MS }] } }
