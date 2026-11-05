@@ -336,6 +336,17 @@ webapp 同步完會**自動接著同步 HR_TW**（見第十三節，`--full` 會
 - `users` 表密碼一律遮罩成統一的測試密碼雜湊，不搬正式雜湊值
 - 只同步本機沙盒 schema 實際存在的欄位（正式環境獨有、本機沒建的欄位會被跳過，目前已知 `users` 表有 7 個這類欄位：`code`／`department_id`／`department_name`／`employee_id`／`job_id`／`job_name`／`updated_by`）
 
+### 已知每次都會「寫入失敗已略過」的資料
+
+輸出裡的「另有 N 筆寫入失敗已略過」不是同步壞掉，是本機 migration 的約束比正式環境嚴格，這些列永遠寫不進本機。2026-11-05 逐筆試插入查證：
+
+| 表 | 每次略過 | 原因 | 影響 |
+|----|---------|------|------|
+| `users` | 23 筆 | 15 筆 `ORA-00001`：本機 `email` 有唯一鍵，正式環境沒有，同一個 email 有多個帳號（12 組）；8 筆 `ORA-01400`：本機 `email` 是 NOT NULL，正式環境有人沒填 email | 本機查不到這 23 個人員，跟他們有關的報工畫面會缺人名 |
+| `opt_sort_errors` | 76 筆 | `ORA-01400`：本機 `operation_name` 是 NOT NULL，正式環境光篩機回寫時有沒帶工序名稱的 | 本機少這 76 筆光篩異常紀錄 |
+
+要讓本機完全對齊正式環境，就把本機 migration 的這兩個約束放寬成跟正式環境一樣；在那之前，本機看到這幾類資料缺漏不要誤判成程式 bug。
+
 ### 安全機制（已實作）
 
 這支指令用 `GuardsAgainstProdWrite` trait 檢查 `webapp` 連線的 `host` 是不是本機沙盒 `docker-webapp-db`，不是就直接拒絕執行、不會往下跑任何 SQL。就算這支指令被 merge 進 main、正式環境的 `.env` 裡 `webapp` 連線本來就指向正式資料庫，執行時也會被程式碼擋下來，不會清空正式的 works/tasks/schedules/users 等表。
@@ -366,6 +377,7 @@ docker exec -it screw_project-laravel-app-1 php artisan app:sync-hr-tw-from-tipt
 - 對正式環境 `tiptop` 連線只做唯讀 `SELECT`
 - 依主鍵跟本機沙盒 `hr_tw_local` 連線（同一個 `docker-webapp-db` 容器裡的 `HR_TW` schema）對應的四張表比對，只寫差異（新增／更新／內容相同跳過），不清表
 - `SFB_FILE`／`IMA_FILE`／`ECI_FILE` 依 TipTop 的最後修改日欄位（`sfbdate`／`imadate`／`ecidate`，只到日）走 watermark，只讀有異動的列，進度記在 `webapp.sync_states`（key 前綴 `hr_tw.`）；`SFA_FILE` 沒有這類欄位，但只同步本機 `schedules` 實際用到的工單，每次整批比對
+- `SFA_FILE` 每次會顯示約 9,800 筆「寫入失敗或主鍵重複已略過」，是設計如此：正式環境主鍵是 7 欄組合鍵，本機只鏡射（工單, 工序）兩欄，同一組對到多筆時只留第一筆
 - 正式環境已刪除的列只在「整表讀過一次」時才刪（第一次執行、`SFA_FILE` 每次、或加 `--full`），增量模式抓不到刪除；懷疑本機跟正式對不上（例如有 TipTop 批次程式改資料沒更新修改日）時，跑一次 `--full` 校正
 - 容器啟動時（`docker/entrypoint.sh`）會自動跑 `app:setup-hr-tw-schema` 建立這個 schema／授權，只碰本機沙盒，不會影響正式環境
 - **新增這 4 張表以外的表時**：記得同步補 3 個地方，缺一個都會噴錯或悄悄查不到資料——① 本機 `hr_tw_local` 建表 migration ② 這支指令的 `TABLES` 同步清單（含本機主鍵欄位） ③ `SetupHrTwSchema::grantTablesToWebapp()` 的跨 schema 授權清單（`webapp` 連線沒被授權的話，表跟資料都有了照樣是 `ORA-00942`）
