@@ -336,16 +336,18 @@ webapp 同步完會**自動接著同步 HR_TW**（見第十三節，`--full` 會
 - `users` 表密碼一律遮罩成統一的測試密碼雜湊，不搬正式雜湊值
 - 只同步本機沙盒 schema 實際存在的欄位（正式環境獨有、本機沒建的欄位會被跳過，目前已知 `users` 表有 7 個這類欄位：`code`／`department_id`／`department_name`／`employee_id`／`job_id`／`job_name`／`updated_by`）
 
-### 已知每次都會「寫入失敗已略過」的資料
+### 「寫入失敗已略過」的排查方式
 
-輸出裡的「另有 N 筆寫入失敗已略過」不是同步壞掉，是本機 migration 的約束比正式環境嚴格，這些列永遠寫不進本機。2026-11-05 逐筆試插入查證：
+輸出裡的「另有 N 筆寫入失敗已略過」多半不是同步壞掉，而是本機 schema 的約束比正式環境嚴格，那些列永遠寫不進本機。排查方式：抓一筆正式環境有、本機沒有的列，在交易裡試插入本機看實際的 ORA 錯誤（再 rollback），再用 `webapp_prod` 唯讀查 `user_constraints`／`user_tab_columns` 對照正式環境。
 
-| 表 | 每次略過 | 原因 | 影響 |
-|----|---------|------|------|
-| `users` | 23 筆 | 15 筆 `ORA-00001`：本機 `email` 有唯一鍵，正式環境沒有，同一個 email 有多個帳號（12 組）；8 筆 `ORA-01400`：本機 `email` 是 NOT NULL，正式環境有人沒填 email | 本機查不到這 23 個人員，跟他們有關的報工畫面會缺人名 |
-| `opt_sort_errors` | 76 筆 | `ORA-01400`：本機 `operation_name` 是 NOT NULL，正式環境光篩機回寫時有沒帶工序名稱的 | 本機少這 76 筆光篩異常紀錄 |
+2026-11-05 修過一次（`2026_11_05_000001_align_users_email_and_opt_sort_errors_nullability_with_prod`，dev-only，已登記 `.merge-protect`）：
 
-要讓本機完全對齊正式環境，就把本機 migration 的這兩個約束放寬成跟正式環境一樣；在那之前，本機看到這幾類資料缺漏不要誤判成程式 bug。
+| 表 | 原本每次略過 | 原因 |
+|----|------------|------|
+| `users` | 23 筆 | 正式環境 `USERS_EMAIL_UK` 是 **DISABLED**、`email` 可為 NULL，本機是啟用＋NOT NULL。同一人回任會開新工號但沿用舊 email（例：尼可 F1140904／F1150601），本機擋掉後新工號整個查不到 |
+| `opt_sort_errors` | 76 筆 | 正式環境 `operation_name`／`work_personal_id`／`inspection_item_code` 可為 NULL，本機是 NOT NULL |
+
+修完重跑同步，這兩張表已無略過。另外已知本機 `users` 還少正式環境的 `status`、`director_id` 兩欄（同步會自動跳過，但 `HrEmployeeSyncTest` 會因此失敗），尚未補。
 
 ### 安全機制（已實作）
 
