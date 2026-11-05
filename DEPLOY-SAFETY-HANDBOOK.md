@@ -327,6 +327,8 @@ docker exec -it screw_project-laravel-app-1 php artisan app:sync-webapp-from-pro
 
 預設依 watermark 只抓有異動的列；加 `--full` 改成忽略 watermark、全表比對（首次執行、跑過 `--limit` 或懷疑資料漂移時用），一樣只寫差異、不清表。
 
+webapp 同步完會**自動接著同步 HR_TW**（見第十三節，`--full` 會一併帶過去）。批號、品名在 HR_TW 的 `SFB_FILE`／`IMA_FILE`，以前只跑這支會讓新工單缺批號（2026-11-05 實際踩到：HR_TW 停在 10/06，589 張工單查不到批號）。舊名稱 `app:sync-all-from-prod` 保留，效果相同。
+
 ### 這支指令做的事
 
 - 對正式環境 `webapp_prod` 只做唯讀 `SELECT`（`chunk` 分批讀取），不會寫入正式環境
@@ -353,9 +355,8 @@ docker exec -it screw_project-laravel-app-1 php artisan app:sync-webapp-from-pro
 ### 執行
 
 ```bash
+# 平常跑 app:sync-webapp-from-prod 就會順便同步這裡；只想單獨補 HR_TW 時才用：
 docker exec -it screw_project-laravel-app-1 php artisan app:sync-hr-tw-from-tiptop
-# 或連同 webapp 一起同步：
-docker exec -it screw_project-laravel-app-1 php artisan app:sync-all-from-prod
 ```
 
 不加 `--force` 會先跳出確認提示。
