@@ -9,16 +9,6 @@
 - PRD 4.6 節標記取代原型驗證結論（例外列同表呈現落地）。
 - 影響：先以低成本原型驗證複雜規則，再進實作，降低返工。
 
-## 2. AI 協作規則與技能｜09-10 ～ 09-17
-- 停止追蹤 `tmp/` 暫存檔、新增 docs／rules／skills（23 檔、+15,046）；精簡過度設計的規則段落，健檢報告存檔。
-- `do-work` skill 加入 Red-Green-Refactor 後端實作循環。
-- UI skill 整批導入（29 檔、+5,557）。
-
-## 3. 容器與基礎建設｜09-22 ～ 09-30
-- edge-nginx 代理 `/uploads/` 到 laravel-app（正式／測試上傳檔可存取）。
-- 修 nginx Dockerfile 複製 `mes/.npmrc`，避免 `npm ci` 缺 peer 依賴建置失敗（不修則前端映像無法建置）。
-- mes-dev 加 `init: true` 避免殭屍程序。
-
 ## 4. 部署安全與手冊
 - 手冊更新：`sync-webapp-from-prod` watermark 重寫（09-22）、差異同步說明（10-05，補 HR_TW watermark、`--full` 校正時機、增量抓不到刪除的限制）。
 - 部署清單補上線前必做項目：`users.last_work_date`＋離職日回填、同人同天唯一索引（**上線前查重複**）、異常出勤軟刪除（#175）、排班列作廢來源（#176）。
