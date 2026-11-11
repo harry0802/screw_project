@@ -1,6 +1,7 @@
 {
   "scripts": {
-    "sandcastle": "tsx .sandcastle/select.mts"
+    "sandcastle": "tsx .sandcastle/select.mts",
+    "sync": "docker exec screw_project-laravel-app-1 php artisan app:sync-webapp-from-prod --force"
   },
   "devDependencies": {
     "@ai-hero/sandcastle": "^0.12.0",
