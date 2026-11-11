@@ -39,6 +39,8 @@ Before writing code:
 
 ## 3. Feedback loop
 
+If the change touched an API contract (backend OpenAPI), refresh the frontend's generated types first, per `.claude/rules/openapi-contract.md`, so typecheck reflects the new contract.
+
 Run, per affected app, from that app's directory:
 
 ```bash
