@@ -55,7 +55,7 @@ Report the verification result, then **stop and wait for explicit go-ahead** bef
 
 ## Stage 2 — Safe merge/deploy checklist (only after explicit go-ahead)
 
-Once the user explicitly tells you to proceed to Stage 2, walk `DEPLOY-SAFETY-HANDBOOK.md` 第五節「安全合併／部署檢查清單」item by item, in order. Each of its four 階段 is itself a test gate — do not move to the next 階段 until the current one's checks pass:
+Once the user explicitly tells you to proceed to Stage 2, walk `DEPLOY-SAFETY-HANDBOOK.md` 第九節「安全合併／部署檢查清單」item by item, in order. Each of its four 階段 is itself a test gate — do not move to the next 階段 until the current one's checks pass:
 
 1. **階段一**（合併前，清乾淨危險項目）— confirm dangerous commands are guarded or in `.merge-protect`; confirm `.env.docker`/test secrets are gitignored.
 2. **階段二**（跟正式環境核對）— check prod `git status` is clean, confirm any `env()` keys are covered, flag nginx/permission/PHP-extension changes for manual review.
