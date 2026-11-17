@@ -30,7 +30,7 @@ const LARAVEL_CACHE_ENV = {
   APP_EVENTS_CACHE: "/tmp/laravel-cache-events.php",
 };
 
-//* 臨時 Oracle 吃約 2.4GB RAM、開工多等約 1 分鐘，只有會碰 laravel 的票才起
+//* 臨時 Oracle（XE 11g）吃約 1GB RAM、開工多等約 20 秒，只有會碰 laravel 的票才起
 //* 起在 run() 外面：sandcastle 每次迭代都重建沙盒，臨時 Oracle 跨迭代共用；它沒有收工 hook，所以自己收
 const oracle = (await needsLaravelTests(targetIssue)) ? await startSandboxOracle() : null;
 try {

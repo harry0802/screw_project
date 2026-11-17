@@ -6,9 +6,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 //! alias 必須是 docker-webapp-db，AppServiceProvider 的 migrate 守衛只認這個 host
 const DB_ALIAS = "docker-webapp-db";
-const ORACLE_IMAGE = "gvenzl/oracle-free:23-slim-faststart";
+//* 跟正式庫同為 11g，新版才有的 SQL 寫法在沙盒就會報錯，不會拖到正式機才壞
+const ORACLE_IMAGE = "gvenzl/oracle-xe:11-slim-faststart";
 const ORACLE_PORT = "1521";
-const ORACLE_SERVICE = "FREEPDB1";
+const ORACLE_SERVICE = "XE";
+//! XE 11g 的 SGA 走 /dev/shm，docker 預設 64MB 開不起來
+const ORACLE_SHM_SIZE = "1g";
 const NAME_PREFIX = "sandcastle-oracle-";
 const READY_TIMEOUT_MS = 5 * 60_000;
 const READY_POLL_MS = 3_000;
@@ -33,6 +36,8 @@ export const LARAVEL_SETUP = [
   "cd laravel",
   "composer install --no-interaction --no-progress",
   "php artisan app:setup-hr-tw-schema",
+  //* 改外部系統（沙盒連不到）的 migration 先記成已跑，不然 migrate 會卡在連線失敗
+  "php artisan app:skip-external-migrations",
   "php artisan migrate --database=webapp --force",
   "php artisan app:setup-hr-tw-schema --after-migrate",
   //* 空庫補上 Feature test 預設存在的使用者、排程、排班主檔
@@ -119,7 +124,7 @@ export async function startSandboxOracle(): Promise<SandboxOracle> {
     docker(
       [
         "run", "-d", "--name", name,
-        "--network", name, "--network-alias", DB_ALIAS,
+        "--network", name, "--network-alias", DB_ALIAS, "--shm-size", ORACLE_SHM_SIZE,
         "-e", "ORACLE_PASSWORD", "-e", "APP_USER=webapp", "-e", "APP_USER_PASSWORD",
         "--health-cmd", "healthcheck.sh", "--health-interval", "5s",
         "--health-timeout", "5s", "--health-retries", "60",
