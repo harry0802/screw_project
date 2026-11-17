@@ -1,19 +1,22 @@
 services:
   docker-webapp-db:
-    image: gvenzl/oracle-free:23-slim
+    # 跟正式庫同為 Oracle 11g（正式 11.2.0.4），新版才有的 SQL 寫法在沙盒就會直接報錯；
+    # 原本的 26ai 會放行這類寫法，測試全過、上正式卻 500
+    image: gvenzl/oracle-xe:11-slim
     environment:
       ORACLE_PASSWORD: ${WEBAPP_DB_ORACLE_PASSWORD:?請在 .env.docker 設定 WEBAPP_DB_ORACLE_PASSWORD}
       APP_USER: webapp
       APP_USER_PASSWORD: ${WEBAPP_DB_APP_PASSWORD:?請在 .env.docker 設定 WEBAPP_DB_APP_PASSWORD}
+    shm_size: 1g # XE 11g 的 SGA 走 /dev/shm，預設 64MB 開不起來
     volumes:
-      - webapp_db_data:/opt/oracle/oradata
+      - webapp_db_11g_data:/u01/app/oracle/oradata
     networks:
       - devnet
     healthcheck:
       test: ["CMD", "healthcheck.sh"]
       interval: 10s
       timeout: 5s
-      retries: 20
+      retries: 30
 
   laravel-app:
     build:
@@ -86,7 +89,8 @@ networks:
         - subnet: 10.10.3.0/24   # 手動指定，避開既有網段 (172.17/16, 192.168.122/24, 10.10.1/24, 192.168.1/24)
 
 volumes:
-  webapp_db_data:
+  webapp_db_data: # 舊 26ai 沙盒的資料，確認 11g 沒問題前留著當備份
+  webapp_db_11g_data:
   laravel_vendor:
   work_dev_node_modules:
   mes_dev_node_modules:
