@@ -312,6 +312,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 
 - [ ] **判斷哪些 commit 還沒進 main，一律用內容 diff，不能只看 commit log**：cherry-pick 會產生新 hash，`git log origin/main..feature/docker-setup` 永遠列得出原始 commit，就算內容早進 main 了。對每個候選 commit 改到的檔案跑 `git diff origin/main feature/docker-setup -- <file>`，有差異、且不在 `.merge-protect` 裡的才是候選（2026-08-28 光看 log 誤判 10 個，實際 8 個早進 main）
 - [ ] 沙盒完整測過一輪要合併的功能
+- [ ] 跑一次真後端 E2E：`mes/` 底下 `npm run test:e2e:real`（work 同理）。這些測試平常沒人跑，畫面一改版就默默壞掉，上線前是唯一固定會跑的時間點。產能檢討那幾支需要沙盒先有假主檔：`docker compose exec -T laravel-app php artisan db:seed --class=CapacityReviewSeeder --force`（重跑不會重複寫入）
 - [ ] 開 PR／找人看過 diff
 - [ ] 用 `git cherry-pick` 進 main，不是整支 merge
 - [ ] 記下正式環境目前的 commit hash（`git log -1`），當退回依據
