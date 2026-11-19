@@ -15,9 +15,15 @@ import { LARAVEL_SETUP, SETUP_TIMEOUT_MS, startSandboxOracle } from "./sandbox-o
 //
 // Override the iteration cap (default 30):
 //   npx tsx .sandcastle/main.mts 12 5
+//
+// Force a production → dev DB sync even if one ran in the last 12 hours (flag can go anywhere):
+//   npx tsx .sandcastle/main.mts 12 --sync
 
-const targetIssue = process.argv[2] ?? "";
-const maxIterations = Number(process.argv[3]) || 30;
+const FORCE_SYNC_FLAG = "--sync";
+const cliArgs = process.argv.slice(2);
+const [targetIssue = "", iterationsArg] = cliArgs.filter((arg) => !arg.startsWith("--"));
+const maxIterations = Number(iterationsArg) || 30;
+const forceSync = cliArgs.includes(FORCE_SYNC_FLAG);
 
 //* 這天以前結案的票不報 KPI
 const GLPI_REPORT_SINCE = "2026-11-17";
@@ -29,7 +35,8 @@ const GLPI_ALLOWED_TOOLS = [
   "Bash(gh issue view:*)",
   "Bash(git log:*)",
   "Read",
-  "Write(/tmp/**)",
+  //* 檔案規則要用 Edit（涵蓋 Write）；// 開頭才是絕對路徑，單一 / 會被當成相對專案根目錄
+  "Edit(//tmp/**)",
 ];
 
 //* apache 的 gid：laravel/storage、bootstrap/cache 是 48:48 775，agent 要在這個群組才寫得進去
@@ -50,7 +57,7 @@ const LARAVEL_CACHE_ENV = {
 const oracle = (await needsLaravelTests(targetIssue)) ? await startSandboxOracle() : null;
 let devReadonly: DevReadonly | null = null;
 try {
-  devReadonly = oracle ? attachDevReadonly(oracle.network) : null;
+  devReadonly = oracle ? attachDevReadonly(oracle.network, { forceSync }) : null;
   await run({
     agent: claudeCode("claude-opus-5-5", { effort: "medium" }),
     sandbox: docker({

@@ -9,6 +9,11 @@ const DEV_DB_CONTAINER = "screw_project-docker-webapp-db-1";
 const DEV_DB_ALIAS = "dev-webapp-ro";
 const ORACLE_PORT = "1521";
 const ORACLE_SERVICE = "XE";
+//* 這段時間內同步過（含手動跑的）就不再同步；要最新資料就帶 --sync
+const SYNC_FRESH_HOURS = 12;
+const HOUR_MS = 60 * 60_000;
+//* sync_states.updated_at 是 Laravel 寫的台灣時間（不帶時區），DB 時鐘是 UTC
+const APP_TZ_OFFSET = "+08:00";
 
 const READONLY_ACCOUNTS = [
   { envPrefix: "DEV_WEBAPP_RO", user: "WEBAPP_RO", owner: "WEBAPP" },
@@ -38,8 +43,20 @@ function isRunning(container: string): boolean {
   }
 }
 
+function lastSyncedAt(): Date | null {
+  const stamp = runSysdba(
+    "set heading off feedback off pagesize 0\nselect to_char(max(updated_at), 'YYYY-MM-DD\"T\"HH24:MI:SS') from webapp.sync_states;"
+  );
+  return stamp ? new Date(`${stamp}${APP_TZ_OFFSET}`) : null;
+}
+
 //* 同步失敗不擋開工：資料舊一點只影響核數字，agent 核不到會轉 ready-for-human
-function syncFromProd() {
+function syncFromProd(force: boolean, now = Date.now()) {
+  const last = lastSyncedAt();
+  if (!force && last && now - last.getTime() < SYNC_FRESH_HOURS * HOUR_MS) {
+    console.log(`開發庫 ${last.toISOString()}（UTC）同步過，不到 ${SYNC_FRESH_HOURS} 小時，略過同步（要強制同步就帶 --sync）`);
+    return;
+  }
   if (!isRunning(DEV_APP_CONTAINER)) {
     console.warn(`${DEV_APP_CONTAINER} 沒在跑，略過正式資料同步，開發庫維持現有資料`);
     return;
@@ -81,11 +98,12 @@ end;
 }
 
 //* SQL 走 stdin，密碼不會出現在主機 ps 的參數裡
-function runSysdba(sql: string) {
-  execFileSync("docker", ["exec", "-i", DEV_DB_CONTAINER, "sqlplus", "-s", "/", "as", "sysdba"], {
+function runSysdba(sql: string): string {
+  return execFileSync("docker", ["exec", "-i", DEV_DB_CONTAINER, "sqlplus", "-s", "/", "as", "sysdba"], {
     input: `whenever sqlerror exit failure\n${sql}\nexit\n`,
-    stdio: ["pipe", "ignore", "inherit"],
-  });
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "inherit"],
+  }).trim();
 }
 
 function accountEnv({ envPrefix, user }: ReadonlyAccount, password: string): Record<string, string> {
@@ -99,12 +117,12 @@ function accountEnv({ envPrefix, user }: ReadonlyAccount, password: string): Rec
 }
 
 //* 收工把帳號鎖起來、斷開網路；Ctrl+C 沒跑到的話，下一輪開工會換新密碼，殘留網路由 sandbox-oracle 清掉
-export function attachDevReadonly(network: string): DevReadonly | null {
+export function attachDevReadonly(network: string, { forceSync = false } = {}): DevReadonly | null {
   if (!isRunning(DEV_DB_CONTAINER)) {
     console.warn(`${DEV_DB_CONTAINER} 沒在跑，這輪沙盒查不到開發庫的真實資料`);
     return null;
   }
-  syncFromProd();
+  syncFromProd(forceSync);
 
   const passwords = READONLY_ACCOUNTS.map(() => `R${randomBytes(12).toString("hex")}`);
   runSysdba(READONLY_ACCOUNTS.map((account, i) => accountSql(account, passwords[i])).join("\n"));
