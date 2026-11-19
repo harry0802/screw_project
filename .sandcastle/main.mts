@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+
 import { run, claudeCode } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 
@@ -53,3 +55,7 @@ try {
 } finally {
   oracle?.stop();
 }
+
+//* 報工在本機跑、不在沙盒：glpi-kpi 服務（localhost:5185）和 skill 都只在本機，且送單前要人確認
+//* skill 的 pending 只列還沒貼 glpi-reported 的已關票，這輪關了幾張都一次報完
+spawnSync("claude", ["/glpi-kpi"], { stdio: "inherit" });
