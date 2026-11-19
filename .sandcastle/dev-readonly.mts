@@ -69,6 +69,9 @@ function syncFromProd(force: boolean, now = Date.now()) {
 }
 
 //* 每次都重設密碼、補授權：同步或 migration 新增的表也要讀得到；登入時切 CURRENT_SCHEMA，程式不用帶 schema 前綴
+//* 兩個帳號都讀得到兩邊：webapp 的查詢會直接寫 HR_TW.SFB_FILE 這種跨 schema 的表
+const READABLE_OWNERS = READONLY_ACCOUNTS.map(({ owner }) => `'${owner}'`).join(", ");
+
 function accountSql({ user, owner }: ReadonlyAccount, password: string): string {
   return `
 declare n number; begin
@@ -79,10 +82,10 @@ end;
 alter user ${user} identified by "${password}" account unlock;
 grant create session to ${user};
 begin
-  for o in (select object_name from dba_objects
-            where owner = '${owner}' and object_type in ('TABLE', 'VIEW') and object_name not like 'BIN$%') loop
+  for o in (select owner, object_name from dba_objects
+            where owner in (${READABLE_OWNERS}) and object_type in ('TABLE', 'VIEW') and object_name not like 'BIN$%') loop
     begin
-      execute immediate 'grant select on "${owner}"."' || o.object_name || '" to ${user}';
+      execute immediate 'grant select on "' || o.owner || '"."' || o.object_name || '" to ${user}';
     exception when others then null;
     end;
   end loop;
