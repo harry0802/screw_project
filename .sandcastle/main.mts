@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 
-import { run, claudeCode } from "@ai-hero/sandcastle";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { run, claudeCode, type RunOptions } from "@ai-hero/sandcastle";
 import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 
 import { attachDevReadonly, type DevReadonly } from "./dev-readonly.mts";
@@ -24,6 +26,11 @@ const cliArgs = process.argv.slice(2);
 const [targetIssue = "", iterationsArg] = cliArgs.filter((arg) => !arg.startsWith("--"));
 const maxIterations = Number(iterationsArg) || 30;
 const forceSync = cliArgs.includes(FORCE_SYNC_FLAG);
+
+//* 只重試連不上 API 這類暫時性錯誤；其他錯誤照樣直接停
+const NETWORK_ERROR_PATTERN = /EAI_AGAIN|ENOTFOUND|ECONNRESET|ETIMEDOUT|ECONNREFUSED|Can't reach the API server/;
+const NETWORK_RETRY_LIMIT = 3;
+const NETWORK_RETRY_DELAY_MS = 60_000;
 
 //* 這天以前結案的票不報 KPI
 const GLPI_REPORT_SINCE = "2026-11-17";
@@ -58,7 +65,7 @@ const oracle = (await needsLaravelTests(targetIssue)) ? await startSandboxOracle
 let devReadonly: DevReadonly | null = null;
 try {
   devReadonly = oracle ? attachDevReadonly(oracle.network, { forceSync }) : null;
-  await run({
+  const options: RunOptions = {
     agent: claudeCode("claude-opus-5-5", { effort: "medium" }),
     sandbox: docker({
       groups: [APACHE_GID],
@@ -75,12 +82,26 @@ try {
       DEV_READONLY: devReadonly ? "available" : "unavailable",
     },
     maxIterations,
-  });
+  };
+  await runWithNetworkRetry(options);
 } finally {
   //! 先斷開開發庫，臨時 Oracle 的網路上還掛著它就刪不掉
   devReadonly?.detach();
   oracle?.stop();
   reportKpi();
+}
+
+//* 網路斷一下就重開一輪：做到一半的改動還在 bind-mount 的 repo 裡，重開後 agent 會看到接著做
+async function runWithNetworkRetry(options: RunOptions, attempt = 1): Promise<void> {
+  try {
+    await run(options);
+  } catch (error) {
+    const message = String((error as Error)?.message ?? error);
+    if (attempt > NETWORK_RETRY_LIMIT || !NETWORK_ERROR_PATTERN.test(message)) throw error;
+    console.warn(`網路錯誤，${NETWORK_RETRY_DELAY_MS / 1000} 秒後重開（第 ${attempt}/${NETWORK_RETRY_LIMIT} 次）：${message.split("\n")[0]}`);
+    await sleep(NETWORK_RETRY_DELAY_MS);
+    return runWithNetworkRetry(options, attempt + 1);
+  }
 }
 
 //* 報工在本機跑、不在沙盒：glpi-kpi 服務（localhost:5185）和 skill 都只在本機
