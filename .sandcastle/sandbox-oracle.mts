@@ -72,7 +72,13 @@ function removeLeftovers() {
   const containers = docker(["ps", "-aq", "--filter", `name=^${NAME_PREFIX}`]);
   if (containers) quietDocker(["rm", "-f", "-v", ...containers.split("\n")]);
   const networks = docker(["network", "ls", "-q", "--filter", `name=^${NAME_PREFIX}`]);
-  if (networks) quietDocker(["network", "rm", ...networks.split("\n")]);
+  if (!networks) return;
+  //* 上一輪若沒跑到收工，開發庫還掛在這張網路上，不先斷開就刪不掉
+  networks.split("\n").forEach((network) => {
+    const attached = docker(["network", "inspect", "-f", "{{range $id, $c := .Containers}}{{$id}} {{end}}", network]);
+    attached.split(" ").filter(Boolean).forEach((container) => quietDocker(["network", "disconnect", "-f", network, container]));
+  });
+  quietDocker(["network", "rm", ...networks.split("\n")]);
 }
 
 async function waitHealthy(name: string) {

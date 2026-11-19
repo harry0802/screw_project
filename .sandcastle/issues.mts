@@ -49,15 +49,24 @@ export function contextLabel(issue: GithubIssue): string {
   return label ? label.name.replace(CONTEXT_PREFIX, "") : "?";
 }
 
+//* 指定的是母票時，agent 實際做的是子票，所以子票的 label 也要算
+async function fetchTargetWithChildren(targetIssue: string): Promise<GithubIssue[]> {
+  const [target, children] = await Promise.all([
+    githubGet<GithubIssue>(`/issues/${targetIssue}`),
+    githubGet<GithubIssue[]>(`/issues/${targetIssue}/sub_issues?per_page=${ISSUES_PER_PAGE}`),
+  ]);
+  return [target, ...children];
+}
+
 /**
- * 這次 sandcastle 會不會碰到 laravel：指定票就看那張的 label（開著或已關都算，重驗舊票也要有後端）；
+ * 這次 sandcastle 會不會碰到 laravel：指定票就看那張和它子票的 label（開著或已關都算，重驗舊票也要有後端）；
  * 自動挑票則只要還有開著的 laravel 票就算會（agent 可能挑到它）。查不到 label 時保守回 true，寧可多起一顆 Oracle。
  */
 export async function needsLaravelTests(targetIssue: string): Promise<boolean> {
   try {
     loadEnv();
     const candidates = targetIssue
-      ? [await githubGet<GithubIssue>(`/issues/${targetIssue}`)]
+      ? await fetchTargetWithChildren(targetIssue)
       : await fetchOpenIssues();
     return candidates.some((issue) => issue.labels.some((l) => l.name === LARAVEL_CONTEXT));
   } catch (error) {
