@@ -67,7 +67,7 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 # Playwright Chromium（含系統套件）讓 agent 能跑 mes 的假資料版 E2E（不需要後端）。
 #! 瀏覽器版本綁 Playwright 版本：要跟 mes/package.json 的 @playwright/test 對齊，升版時這裡一起改再重 build
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN npx -y playwright@1.63.0 install --with-deps chromium \
+RUN npx -y playwright@1.65.0 install --with-deps chromium \
   && chmod -R a+rX /opt/ms-playwright \
   && rm -rf /var/lib/apt/lists/*
 

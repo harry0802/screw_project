@@ -4,7 +4,7 @@
     "sync": "docker exec screw_project-laravel-app-1 php artisan app:sync-webapp-from-prod --force"
   },
   "devDependencies": {
-    "@ai-hero/sandcastle": "^0.12.0",
+    "@ai-hero/sandcastle": "^0.14.0",
     "@clack/prompts": "^1.7.0",
     "@types/node": "^26.3.0",
     "tsx": "^4.23.12"

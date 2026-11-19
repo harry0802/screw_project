@@ -34,7 +34,7 @@ const LARAVEL_CACHE_ENV = {
 const oracle = (await needsLaravelTests(targetIssue)) ? await startSandboxOracle() : null;
 try {
   await run({
-    agent: claudeCode("claude-sonnet-5-5", { effort: "medium" }),
+    agent: claudeCode("claude-opus-5-5", { effort: "medium" }),
     sandbox: docker({
       groups: [APACHE_GID],
       env: { ...LARAVEL_CACHE_ENV, ...oracle?.env },
