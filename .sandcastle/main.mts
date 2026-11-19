@@ -4,7 +4,6 @@ import { docker } from "@ai-hero/sandcastle/sandboxes/docker";
 import { needsLaravelTests } from "./issues.mts";
 import { LARAVEL_SETUP, SETUP_TIMEOUT_MS, startSandboxOracle } from "./sandbox-oracle.mts";
 
-// Blank template: customize this to build your own orchestration.
 // Run this with: npx tsx .sandcastle/main.mts
 // Or add to package.json scripts: "sandcastle": "npx tsx .sandcastle/main.mts"
 //

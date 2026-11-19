@@ -2,11 +2,12 @@
 
 Issues live in a single GitHub repo: `$GITHUB_ISSUES_REPO`. This repo tracks work across all three frontend projects (`laravel/`, `mes/`, `work/`) — each issue is labeled with its context (`context:laravel`, `context:mes`, or `context:work`); that label tells you which project the task belongs to.
 
-Here are the open issues:
-!`gh issue list --repo "$GITHUB_ISSUES_REPO" --state open --json number,title,body,comments,labels`
-If all tasks are complete, output <promise>COMPLETE</promise> (this is sandcastle's completion signal — using different wording here will not stop the loop).
+Here are the open issues labeled `ready-for-agent` (the only ones you may pick):
+!`gh issue list --repo "$GITHUB_ISSUES_REPO" --state open --label ready-for-agent --limit 100 --json number,title,body,comments,labels`
+If no workable issue is left (the list is empty, or every remaining one is blocked or a parent issue — see TASK SELECTION), output <promise>COMPLETE</promise> (this is sandcastle's completion signal — using different wording here will not stop the loop).
 
 To view a single issue: `gh issue view <number> --repo "$GITHUB_ISSUES_REPO"`
+To list an issue's child issues: `gh api "repos/$GITHUB_ISSUES_REPO/issues/<number>/sub_issues" --jq '.[] | "#\(.number) \(.state) \(.title)"'`
 To close an issue: `gh issue close <number> --repo "$GITHUB_ISSUES_REPO"`
 To comment on an issue: `gh issue comment <number> --repo "$GITHUB_ISSUES_REPO" --body "<comment text>"`
 
@@ -14,9 +15,14 @@ To comment on an issue: `gh issue comment <number> --repo "$GITHUB_ISSUES_REPO" 
 
 TARGET_ISSUE: {{TARGET_ISSUE}}
 
-If `TARGET_ISSUE` above is non-empty (an issue number, e.g. `12`), skip the priority list entirely — view that single issue with the view command above and work on it. Do not consider any other open issue.
+If `TARGET_ISSUE` above is non-empty (an issue number, e.g. `12`), skip the priority list entirely — view that single issue with the view command above and work on it. Do not consider any other open issue — except when it is a parent issue (see below): then work on one of its own open, unblocked `ready-for-agent` children.
 
-Otherwise, pick the next task. Prioritize tasks in this order:
+Otherwise, pick the next task from the list above. First rule out:
+
+- **Blocked issues** — the body has a `## Blocked by` section naming an issue that is still open (check with the view command).
+- **Parent issues** — an issue that has child issues (sub-issues command above, or other issues name it under `## Parent`) is an umbrella; work on one of its open, unblocked `ready-for-agent` children instead. Only when a parent has no children at all, do a single phase of it.
+
+Then prioritize in this order:
 
 1. Critical bugfixes
 2. Development infrastructure
@@ -48,7 +54,7 @@ Before committing, for each project you modified:
 
 # COMMIT
 
-Make a git commit. The commit message must:
+`laravel/`, `mes/` and `work/` are each their own git repo (the root repo ignores them). Commit inside every project you changed, on whatever branch it is already on — never switch or create branches. Stage only the files of this task (no `git add -A`). Follow that repo's existing commit style (`git log` for examples): Traditional Chinese, ending the subject with the issue number, e.g. `feat: 光篩放行清單（#320）`. The commit message body must:
 
 1. Include key decisions made
 2. Include files changed
@@ -56,8 +62,11 @@ Make a git commit. The commit message must:
 
 # THE ISSUE
 
-If the task is complete, close the original GitHub issue (using the close command above).
-If the task is not complete, leave a comment on the GitHub issue with what was done (using the comment command above).
+Write issue comments in Traditional Chinese. Always comment first — what was done, the commit hash(es), and anything not verified — then decide whether to close:
+
+- Close it only when every acceptance criterion in the issue is met, including the test level it asks for (e.g. if it asks for a page/E2E test, a composable unit test is not enough). Visual checks you could not do by eye (layout, screenshots compared against a baseline) do not block closing — just list them in the comment.
+- If any criterion is not met, leave it open and say in the comment exactly what is missing.
+- Never close a parent issue. When you finish its last open child, leave the parent open.
 
 # FINAL RULES
 
