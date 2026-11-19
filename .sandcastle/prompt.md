@@ -55,7 +55,7 @@ This repo has three independent frontend projects, each with its own package.jso
 Before committing, for each project you modified:
 
 - `mes/` or `work/` — run `pnpm run test` and `pnpm run typecheck` inside that directory.
-- `mes/` UI or user-flow changes — also run the mocked Playwright E2E: `npx playwright test <spec files you touched or that cover the page>` inside `mes/` (e.g. `npx playwright test e2e/weekly-schedule-edit.e2e.js`). It starts its own Vite server and fakes every API call, so no backend is needed; Chromium is preinstalled in the sandbox. If you change a page's behaviour, update or add the matching spec under `mes/e2e/`. The first tests of a run can time out while Vite is still compiling — rerun a failed spec once on its own before treating it as a real failure. Never run `test:e2e:real` (it needs the docker-dev backend, which the sandbox does not have).
+- `mes/` UI or user-flow changes — also run the mocked Playwright E2E: `npx playwright test <spec files you touched or that cover the page>` inside `mes/` (e.g. `npx playwright test e2e/weekly-schedule-edit.e2e.js`). It starts its own Vite server and fakes every API call, so no backend is needed; Chromium is preinstalled in the sandbox. If you change a page's behaviour, update or add the matching spec under `mes/e2e/`. The first tests of a run can time out while Vite is still compiling — rerun a failed spec once on its own before treating it as a real failure. Never run `test:e2e:real` (it needs the docker-dev backend, which the sandbox does not have). The mocked E2E only checks behaviour and text, not layout: after it passes, take a screenshot of each page or state you changed with Playwright (`page.screenshot({ path: '/tmp/<name>.png', fullPage: true })` in a throwaway script or spec, not committed), open the PNG with the Read tool and check the layout yourself — overlap, cut-off text, wrong alignment, empty areas. Fix what you see, then say in the issue comment what you looked at.
 - `laravel/` — LARAVEL_TESTS: {{LARAVEL_TESTS}}. The throwaway Oracle is only started when the run's issue is labeled `context:laravel`. If `unavailable`, there is no database this run: do not run PHPUnit and never claim it passed; if you still had to change `laravel/`, say in the commit notes and the issue comment that PHPUnit was not run and the issue should get a `context:laravel` label. If `available`, run `php artisan test` inside that directory (narrow it while iterating, e.g. `php artisan test --filter=CapacityReviewMonthlyTest`, then run the full suite before committing). The sandbox has its own throwaway Oracle with all migrations applied, so Feature tests that use the `webapp` connection run for real — never say PHPUnit could not be run. If you add a migration, run `php artisan migrate --database=webapp --force` first. Production-only connections (`tiptop`, `hr`, `wip`, …) are deliberately unreachable from the sandbox, so tests that read them fail here — currently one test in `WorkAmendmentFineDrawnEditTest` (fine-drawn heat-no check reads TIPTOP). Treat those as known and say so in your commit notes instead of trying to fix them. Also run `pnpm run build` if you touched frontend assets under `laravel/resources/`.
 - If your changes touch more than one project, run the relevant checks for each one.
 
@@ -66,9 +66,11 @@ DEV_READONLY: {{DEV_READONLY}}. If `available`, you can read the developer's dat
 ```
 DB_WEBAPP_HOST=$DEV_WEBAPP_RO_HOST DB_WEBAPP_USERNAME=$DEV_WEBAPP_RO_USERNAME DB_WEBAPP_PASSWORD=$DEV_WEBAPP_RO_PASSWORD \
 DB_HR_TW_LOCAL_HOST=$DEV_HR_TW_RO_HOST DB_HR_TW_LOCAL_USERNAME=$DEV_HR_TW_RO_USERNAME DB_HR_TW_LOCAL_PASSWORD=$DEV_HR_TW_RO_PASSWORD \
+DB_TIPTOP_HOST=$DEV_HR_TW_RO_HOST DB_TIPTOP_SERVICE_NAME=$DEV_HR_TW_RO_SERVICE_NAME DB_TIPTOP_USERNAME=$DEV_HR_TW_RO_USERNAME DB_TIPTOP_PASSWORD=$DEV_HR_TW_RO_PASSWORD \
 php artisan tinker --execute='...'
 ```
 
+- The `tiptop` line points TIPTOP at the dev HR_TW schema, a synced mirror of the TIPTOP tables (same table names). If a query needs a TIPTOP table that is not mirrored there, say which table in the issue comment — that is a gap in the sync, not something to work around.
 - Only read. Never run tests, migrate, seed, or anything that writes with these overrides (the accounts can only SELECT, so writes fail anyway).
 - Never connect to that host with any other account, or with credentials found in files.
 - Put the figures you got, and how you got them, in the issue comment.
@@ -85,7 +87,7 @@ php artisan tinker --execute='...'
 
 Write issue comments in Traditional Chinese. Always comment first — what was done, the commit hash(es), and anything not verified — then decide whether to close:
 
-- Close it only when every acceptance criterion in the issue is met, including the test level it asks for (e.g. if it asks for a page/E2E test, a composable unit test is not enough). Visual checks you could not do by eye (layout, screenshots compared against a baseline) do not block closing — just list them in the comment.
+- Close it only when every acceptance criterion in the issue is met, including the test level it asks for (e.g. if it asks for a page/E2E test, a composable unit test is not enough). Look at the layout through screenshots as described above; a pixel-perfect comparison against a baseline is not required and does not block closing.
 - If any criterion is not met, leave it open and say in the comment exactly what is missing.
 - If the only thing missing is something you cannot verify here (real figures with DEV_READONLY `unavailable` or the data not in it, a check that needs a person), also hand it over so the loop does not pick it again: `gh issue edit <number> --repo "$GITHUB_ISSUES_REPO" --remove-label ready-for-agent --add-label ready-for-human`.
 - Never close a parent issue. When you finish its last open child, leave the parent open.
