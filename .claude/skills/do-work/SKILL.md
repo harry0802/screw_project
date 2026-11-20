@@ -35,12 +35,13 @@ Run `pnpm` from inside the app directory (`cd mes && pnpm typecheck`). If a type
 
 If the change touched an API contract, update OpenAPI and regenerate frontend types first (`.claude/rules/openapi-contract.md`).
 
-Run the checks from the table for every affected app. Fix failures and re-run until clean. When a test fails, trust the test first (`.claude/rules/vitest-testing-principle.md`). Do not commit with a red run.
+Run the checks from the table for every affected app. Fix failures and re-run until clean. If this unit is the last open child of a parent issue and touched `mes/` UI, also run the parent's E2E specs once against the production build: `npm run test:e2e:build -- <specs>` (layout can differ from dev; build adds ~1.5 min, so not per child). When a test fails, trust the test first (`.claude/rules/vitest-testing-principle.md`). Do not commit with a red run.
 
 ## 4. Commit
 
 - Commit inside each app repo you changed, on its current branch. Before committing, check that branch and `git worktree list`; if work has diverged onto another branch, raise it instead of adding to the split.
 - Review `git status` / `git diff`; stage only this unit's files (no `git add -A`).
+- Step 3 already ran typecheck and tests, so commit `mes/`/`work/` with `SKIP_HOOK_CHECKS=1 git commit ...` — the hook still runs lint-staged but skips re-running them.
 - Message in that repo's style (`git log`): Traditional Chinese, why over what, issue number at the end of the subject, e.g. `feat: 光篩放行清單（#320）`.
 - Do not push unless the user asks.
 
