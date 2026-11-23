@@ -290,6 +290,7 @@ docker stats --no-stream               # 看哪個容器吃最多 CPU/記憶體
 | 新加的 artisan command 執行時找不到 | image 沒重新 build，容器裡還是舊程式碼                                                            | `docker compose build laravel-app && docker compose up -d`                                                                                                                       |
 | Oracle 批次 insert 報 `ORA-22848`   | 表裡有 CLOB/json 欄位，Oracle 的多列批次 insert 語法不支援 LOB 類型                               | 改成單筆迴圈 insert，不要用 Laravel 的批次 `insert($records)`                                                                                                                    |
 | `SELECT *` 意外多出一個 `RN` 欄位   | Oracle 分頁查詢（`chunk()`）底層用 `ROW_NUMBER() OVER (...) AS RN` 實作分頁，不是真正的資料庫欄位 | 正常現象，同步機制用欄位比對會自動濾掉，不用處理                                                                                                                                 |
+| 連 `wip` 報 `dh key too small`      | SQL Server DH 參數太短，被系統加密政策擋下                                                        | docker 已內建；仍出現代表 image 沒重 build：`docker compose build laravel-app && docker compose up -d`，見 `laravel/docs/wip-connection-tls-issue.md` |
 | 不小心把有問題的東西 merge 進 main  | —                                                                                                 | `git revert <merge-commit-hash>` 再 `git push`。**push/merge 不會自動觸發正式環境部署**，只要沒人手動在 `/usr/share/nginx/laravel` 執行 `git pull`，正式環境不會吃到有問題的版本 |
 
 ### 記憶口訣
@@ -410,4 +411,4 @@ docker 化的第一支 commit，把 `config/database.php` 六組連線（`conmas
 ### 已知的既有問題（跟這次改動無關，不要誤判成新出的 bug）
 
 - **`trigger_rotary_part`**：`config/database.php` 裡寫死的密碼實際登入會失敗（`ORA-01017`），這是既有問題，不是這次改動造成的，需要跟 DBA 核對正確密碼
-- **`wip`**：TLS 交握失敗（`dh key too small`），是那台 SQL Server 憑證/DH 參數過舊，跟帳密對不對無關，待 IT 部門處理，不要自行降低加密安全等級將就
+- **`wip`**：系統預設設定下 TLS 交握失敗（`dh key too small`），因為那台 SQL Server 的 DH 參數太短。客戶端可繞過：用 `OPENSSL_CONF` 套一份排除 DHE、安全等級仍為 2 的設定（`feature/docker-setup` 的 `laravel/docker/wip-openssl.cnf`）。docker 的 laravel image 已固定帶上，正式機還沒設。做法與注意事項見 [`laravel/docs/wip-connection-tls-issue.md`](laravel/docs/wip-connection-tls-issue.md)。不要用 `update-crypto-policies --set LEGACY` 降低整台機器的加密等級；伺服器端仍待 IT 修
