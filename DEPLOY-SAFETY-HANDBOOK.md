@@ -333,6 +333,11 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 - [ ] **同人同天唯一索引（#146）**：`2026_09_30_000003_add_current_person_day_unique_index_to_daily_schedules_table` 建 `daily_sched_person_day_uq`。**跑之前**先查正式庫有沒有重複，有的話建索引會直接失敗（不自動清資料）：`select user_id, trunc(schedule_date), count(*) from daily_schedules where superseded_at is null and user_id is not null group by user_id, trunc(schedule_date) having count(*) > 1`
 - [ ] **撤銷異常出勤登記（#175）**：`2026_10_02_000001_add_deleted_at_to_attendance_exceptions_table`（`attendance_exceptions.deleted_at`）。**mes 與 laravel 要一起上**：舊後端不認 `revoked_situation_ids`，新後端沒跑 migration 則所有異常出勤讀取都會失敗
 - [ ] **撤銷登記還原排班（#176）**：`2026_10_02_000002_add_voided_by_exception_id_to_daily_schedules_table`（`daily_schedules.voided_by_exception_id`＋索引）。舊資料不回填：上線前登記的不上班，撤銷時排班不會還原。**mes 與 laravel 要一起上**
+- [ ] **問題回報（#374）**：`2026_11_23_000001_create_field_issue_reports_tables`（`field_issue_reports`、`field_issue_files`）。另外三件事要一起做，缺一樣大影片就傳不上去或信寄不出去：
+  - 正式 `.env` 設 `FIELD_ISSUE_MAIL_TO`（AD 群組信箱，IT 維護成員）；影片連結要用內網主機名稱開的話再設 `FIELD_ISSUE_PUBLIC_URL`（沒設用 `APP_URL`）。LINE 相關設定留空
+  - PHP：`upload_max_filesize`、`post_max_size` 調到 `200M`（docker 版見 `laravel/docker/php-uploads.ini`，原本 2M／8M）
+  - nginx：`client_max_body_size 200m`、`client_body_timeout 300s`（docker 版見 `laravel/docker/nginx.conf`、`nginx/edge.conf`，原本預設 1M）。正式機自己的 nginx（含前面若還有一層反向代理）都要調
+  - 上傳目錄 `/usr/share/nginx/app/uploads/work/field-issues/` php-fpm 使用者要能寫（程式會自動建，上層 `uploads/` 要可寫）
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---
