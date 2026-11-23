@@ -157,6 +157,7 @@ docker stats --no-stream               # 看哪個容器吃最多 CPU/記憶體
 | 打 `app:sync-...` 說找不到指令      | 直接在主機 shell 打 artisan 指令名稱                                                    | 用 `npm run sync`，或 `docker exec screw_project-laravel-app-1 php artisan <指令>`                                                                         |
 | Oracle 批次 insert 報 `ORA-22848`   | 表裡有 CLOB/json 欄位，多列批次 insert 不支援 LOB                                       | 改成單筆迴圈 insert，不要用 Laravel 的批次 `insert($records)`                                                                                              |
 | `SELECT *` 意外多出一個 `RN` 欄位   | Oracle 分頁（`chunk()`）底層用 `ROW_NUMBER() OVER (...) AS RN`，不是真的欄位            | 正常現象，同步會用欄位比對自動濾掉                                                                                                                         |
+| 連 `wip` 報 `dh key too small`      | SQL Server DH 參數太短，被系統加密政策擋下                                              | docker 已內建；仍出現代表 image 沒重 build：`docker compose build laravel-app && docker compose up -d`，見 `laravel/docs/wip-connection-tls-issue.md`     |
 | 不小心把有問題的東西 merge 進 main  | —                                                                                       | `git revert <merge-commit-hash>` 再 `git push`。**push 不會自動部署**，只要沒人在 `/usr/share/nginx/laravel` 跑 `git pull`，正式環境不會吃到有問題的版本 |
 
 記憶口訣：
@@ -410,7 +411,7 @@ docker 化的第一支 commit，把 `config/database.php` 六組連線（`conmas
 ### 已知的既有問題（不要誤判成新 bug）
 
 - **`trigger_rotary_part`**：寫死的密碼實際登入會失敗（`ORA-01017`），要跟 DBA 核對正確密碼
-- **`wip`**：TLS 交握失敗（`dh key too small`），是那台 SQL Server 憑證/DH 參數太舊，待 IT 處理，不要自行降低加密等級
+- **`wip`**：系統預設設定下 TLS 交握失敗（`dh key too small`），因為那台 SQL Server 的 DH 參數太短。客戶端可繞過：用 `OPENSSL_CONF` 套一份排除 DHE、安全等級仍為 2 的設定（`laravel/docker/wip-openssl.cnf`）。docker 的 laravel image 已固定帶上，正式機還沒設。做法與注意事項見 [`laravel/docs/wip-connection-tls-issue.md`](laravel/docs/wip-connection-tls-issue.md)。不要用 `update-crypto-policies --set LEGACY` 降低整台機器的加密等級；伺服器端仍待 IT 修
 
 ---
 
