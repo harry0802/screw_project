@@ -338,6 +338,19 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
   - PHP：`upload_max_filesize`、`post_max_size` 調到 `200M`（docker 版見 `laravel/docker/php-uploads.ini`，原本 2M／8M）
   - nginx：`client_max_body_size 200m`、`client_body_timeout 300s`（docker 版見 `laravel/docker/nginx.conf`、`nginx/edge.conf`，原本預設 1M）。正式機自己的 nginx（含前面若還有一層反向代理）都要調
   - 上傳目錄 `/usr/share/nginx/app/uploads/work/field-issues/` php-fpm 使用者要能寫（程式會自動建，上層 `uploads/` 要可寫）
+- [ ] **問題回報 LINE 預覽圖改第一格（#387）**：沒有 migration，但正式主機要裝 ffmpeg 靜態執行檔（含 ffprobe），之後 LINE 影片壓縮（#389）也用同一支。沒裝也不會壞：預覽圖退回固定圖示、影片照推、回報與 email 照常。正式環境 LINE 沒開的話可以晚點裝
+  - 安裝（root，AlmaLinux 8 x86_64；版本與雜湊跟 `laravel/Dockerfile` 一致）：
+    ```bash
+    curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-7.0.2-amd64-static.tar.xz -o /tmp/ffmpeg.tar.xz
+    # 網址 404 時改抓 https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-amd64-static.tar.xz
+    echo "abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67  /tmp/ffmpeg.tar.xz" | sha256sum -c -
+    mkdir /tmp/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1   # 沒有 xz 先 dnf install -y xz
+    install -m 755 /tmp/ffmpeg/ffmpeg /tmp/ffmpeg/ffprobe /usr/local/bin/
+    rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz
+    sudo -u apache /usr/local/bin/ffmpeg -version && sudo -u apache /usr/local/bin/ffprobe -version   # php-fpm 使用者要跑得動
+    ```
+  - 設定項：`FIELD_ISSUE_FFMPEG_PATH`、`FIELD_ISSUE_FFPROBE_PATH`（`config/field_issue.php`，預設 `/usr/local/bin/ffmpeg`、`/usr/local/bin/ffprobe`）。照上面裝在 `/usr/local/bin` 就不用設，裝別的地方才在正式 `.env` 填絕對路徑
+  - 截圖暫存在系統暫存目錄（`/tmp`），推完就刪
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---

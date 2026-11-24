@@ -62,6 +62,19 @@ RUN curl -fsSL https://github.com/php/pecl-database-oci8/archive/refs/tags/v3.4.
   && phpenmod -v 8.4 oci8 \
   && php -m | grep -q '^oci8$'
 
+# 跟 laravel/Dockerfile 同一支；問題回報的 LINE 測試用它現做影片素材
+# ffmpeg 靜態執行檔（含 ffprobe）：問題回報推 LINE 時截影片第一格當預覽圖（之後壓縮影片也用它）。
+# 用靜態版不靠發行版套件庫，docker、正式主機、sandcastle 都裝同一支；路徑對應 laravel/config/field_issue.php 的 ffmpeg_path
+#! johnvansickle 換新版後舊版會搬到 old-releases/，網址失效時改抓 https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-7.0.2-amd64-static.tar.xz（雜湊不變）
+ARG FFMPEG_VERSION=7.0.2
+ARG FFMPEG_SHA256=abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
+RUN curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-${FFMPEG_VERSION}-amd64-static.tar.xz -o /tmp/ffmpeg.tar.xz \
+  && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
+  && mkdir /tmp/ffmpeg && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1 \
+  && install -m 755 /tmp/ffmpeg/ffmpeg /tmp/ffmpeg/ffprobe /usr/local/bin/ \
+  && rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz \
+  && /usr/local/bin/ffmpeg -version >/dev/null && /usr/local/bin/ffprobe -version >/dev/null
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Playwright Chromium（含系統套件）讓 agent 能跑 mes 的假資料版 E2E（不需要後端）。
