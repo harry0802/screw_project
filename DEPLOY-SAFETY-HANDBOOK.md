@@ -334,10 +334,11 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 - [ ] **撤銷異常出勤登記（#175）**：`2026_10_02_000001_add_deleted_at_to_attendance_exceptions_table`（`attendance_exceptions.deleted_at`）。**mes 與 laravel 要一起上**：舊後端不認 `revoked_situation_ids`，新後端沒跑 migration 則所有異常出勤讀取都會失敗
 - [ ] **撤銷登記還原排班（#176）**：`2026_10_02_000002_add_voided_by_exception_id_to_daily_schedules_table`（`daily_schedules.voided_by_exception_id`＋索引）。舊資料不回填：上線前登記的不上班，撤銷時排班不會還原。**mes 與 laravel 要一起上**
 - [ ] **問題回報（#374）**：`2026_11_23_000001_create_field_issue_reports_tables`（`field_issue_reports`、`field_issue_files`）。另外三件事要一起做，缺一樣大影片就傳不上去或信寄不出去：
-  - 正式 `.env` 設 `FIELD_ISSUE_MAIL_TO`（AD 群組信箱，IT 維護成員）；影片連結要用內網主機名稱開的話再設 `FIELD_ISSUE_PUBLIC_URL`（沒設用 `APP_URL`）。LINE 相關設定留空
+  - 收件人不用設 `.env`（`FIELD_ISSUE_MAIL_TO` 已拿掉，見下方「問題回報 email 收件人」）；影片連結要用內網主機名稱開的話再設 `FIELD_ISSUE_PUBLIC_URL`（沒設用 `APP_URL`）。LINE 相關設定留空
   - PHP：`upload_max_filesize`、`post_max_size` 調到 `200M`（docker 版見 `laravel/docker/php-uploads.ini`，原本 2M／8M）
   - nginx：`client_max_body_size 200m`、`client_body_timeout 300s`（docker 版見 `laravel/docker/nginx.conf`、`nginx/edge.conf`，原本預設 1M）。正式機自己的 nginx（含前面若還有一層反向代理）都要調
   - 上傳目錄 `/usr/share/nginx/app/uploads/work/field-issues/` php-fpm 使用者要能寫（程式會自動建，上層 `uploads/` 要可寫）
+- [ ] **問題回報 email 收件人改在 mes 維護頁挑（EIP 員工）**：`2026_11_24_000003_create_field_issue_mail_recipients_table`（`field_issue_mail_recipients`，只存工號）。**上線當下名單是空的，問題回報的信會全部標「未寄出」**：上線後馬上到 mes `/maintain/line` 的「Email 收件人」把人加回去，之後下一筆回報會順手補寄先前未寄出的。email 讀 EIP `USERS.EMAIL`，離職（`LAST_WORK_DATE` 有值）的人自動不寄。正式 `.env` 的 `FIELD_ISSUE_MAIL_TO` 可以刪掉（已不讀）。**mes 與 laravel 要一起上**
 - [ ] **問題回報 LINE 預覽圖改第一格（#387）**：沒有 migration，但正式主機要裝 ffmpeg 靜態執行檔（含 ffprobe），之後 LINE 影片壓縮（#389）也用同一支。沒裝也不會壞：預覽圖退回固定圖示、影片照推、回報與 email 照常。正式環境 LINE 沒開的話可以晚點裝
   - 安裝（root，AlmaLinux 8 x86_64；版本與雜湊跟 `laravel/Dockerfile` 一致）：
     ```bash
