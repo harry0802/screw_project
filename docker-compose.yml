@@ -48,7 +48,7 @@ services:
   # 不經過 edge-nginx，port 直接對外發布，確保 Vite HMR WebSocket 正常運作
   work-dev:
     profiles: ["dev"]
-    image: node:22-alpine
+    image: node:24-alpine
     init: true   # 用 tini 當 PID 1，避免子行程變成殭屍程序回收不掉
     working_dir: /app
     environment:
@@ -66,7 +66,7 @@ services:
 
   mes-dev:
     profiles: ["dev"]
-    image: node:22-alpine
+    image: node:24-alpine
     init: true   # 用 tini 當 PID 1，避免子行程變成殭屍程序回收不掉（同 work-dev 的修法，見上方註解）
     working_dir: /app
     environment:
