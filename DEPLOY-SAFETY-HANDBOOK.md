@@ -352,6 +352,11 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
     ```
   - 設定項：`FIELD_ISSUE_FFMPEG_PATH`、`FIELD_ISSUE_FFPROBE_PATH`（`config/field_issue.php`，預設 `/usr/local/bin/ffmpeg`、`/usr/local/bin/ffprobe`）。照上面裝在 `/usr/local/bin` 就不用設，裝別的地方才在正式 `.env` 填絕對路徑
   - 截圖暫存在系統暫存目錄（`/tmp`），推完就刪
+- [ ] **政府行事曆標註：國定假日、補班日、停班停課（#399、#401）**：`2026_11_25_000001_create_government_calendar_marks_table`（`government_calendar_marks`）。**表沒建、或建了沒抓過資料，「每天上班時數」等頁面不會報錯，只是安靜地不顯示節日**（2026-11-25 沙盒就是這樣被發現的）。上線後三件事：
+  - 手動跑一次 `php artisan app:sync-government-calendar`，畫面要看到 2018 起每年「N 天有標註」；不跑要等到隔天 04:00 排程才有
+  - 確認正式機的 scheduler 有在跑（`php artisan schedule:list` 看得到 `app:sync-government-calendar` 每天 04:00、`app:sync-work-suspensions` 每小時）；沒在跑的話國定假日不會更新、停班停課永遠不會出現
+  - 正式主機要能連外到 `data.gov.tw`、`www.dgpa.gov.tw`（辦公日曆表清單與 CSV）和 `alerts.ncdr.nat.gov.tw`（停班停課）。連不到時只寫 log、不刪既有標註
+  - **laravel 先上或一起上**：舊後端沒有讀取 API，mes 查不到就當沒有標註，不會壞畫面
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---
