@@ -12,8 +12,9 @@
 看原型：在 mes 套用 patch 後開 `/mes/maintain/line?layout=d`（底部浮動列或左右鍵切換舊版／A／B／C／D）。
 
 ```bash
+git fetch origin prototype-assets
 git -C mes switch -c proto/line-maintenance-layout main
-git -C mes am ../docs/prototypes/line-maintenance/prototype.patch
+git show origin/prototype-assets:docs/prototypes/line-maintenance/prototype.patch | git -C mes am
 ```
 
 原型的「翻譯內容要不要留下」與發話人是假資料；只參考排法，正式版依專案規範重寫。
