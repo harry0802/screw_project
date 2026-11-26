@@ -323,6 +323,7 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
 ### 階段四：拉下來之後
 
 - [ ] 用既有驗證方式（如 curl 基準線）確認正式環境正常
+- [ ] 群組翻譯服務上線後，每次部署 Laravel 都要重啟輪詢程式（sudo）：`sudo systemctl restart line-group-translation`，再 `systemctl status line-group-translation` 確認 active (running)
 - [ ] 壞了就用階段三記下的 hash `git reset --hard <上一個 commit>` 退回（破壞性操作，退回前再跑一次 `git status`，確認沒有別人在這之後的未 commit 修改）
 
 ### 個別 migration 的上線注意事項
@@ -357,6 +358,24 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
   - 確認正式機的 scheduler 有在跑（`php artisan schedule:list` 看得到 `app:sync-government-calendar` 每天 04:00、`app:sync-work-suspensions` 每小時）；沒在跑的話國定假日不會更新、停班停課永遠不會出現
   - 正式主機要能連外到 `data.gov.tw`、`www.dgpa.gov.tw`（辦公日曆表清單與 CSV）和 `alerts.ncdr.nat.gov.tw`（停班停課）。連不到時只寫 log、不刪既有標註
   - **laravel 先上或一起上**：舊後端沒有讀取 API，mes 查不到就當沒有標註，不會壞畫面
+- [ ] **群組翻譯（智慧製造小助手，#413～#418，ADR-0028）**：migration `2026_11_26_000001_add_translates_messages_to_field_issue_line_groups`、`2026_11_26_000002_create_group_translation_logs_table`、`2026_11_26_000003_add_translation_languages_to_field_issue_line_groups`、`2026_11_26_000004_create_group_translation_terms_table`。新同步進來的群組預設不翻譯，沒在 mes 維護頁打開就什麼都不會發生。另外是一支常駐的輪詢程式，靠 systemd 跑，**標「sudo」的步驟要在正式機自己執行**：
+  - **上線前（找人）**：
+    - 請 LM Studio 管理人讓翻譯模型常駐（關閉 JIT 自動卸載）；沒常駐的話第一則要等模型載入（實測 8～50 秒），還會把別人在用的模型擠掉
+    - 確認群組裡原有的另一個官方帳號用途，**移除它**後才能把智慧製造小助手拉進去（LINE 一個群組只能有一個官方帳號，拉第二個會馬上被退出）
+    - 找印尼、泰國同仁各看 10 句翻譯；沒人能看的語言先不要在群組勾選
+  - **設定**：正式 `.env` 補 `GROUP_TRANSLATION_API_URL`（填到 `/v1`，例如 `http://<LM Studio 主機>:1234/v1`）、`GROUP_TRANSLATION_MODEL`；地端不用 `GROUP_TRANSLATION_API_KEY`。LINE token、中繼站網址與密碼沿用問題回報的 LINE 設定。中繼站要先重新部署成有群組翻譯的版本，並照 [`laravel/cloudflare/field-issue-relay/README.md`](laravel/cloudflare/field-issue-relay/README.md)「群組翻譯」一節設好 LINE Console（Use webhook 開、Webhook redelivery 關）
+  - **先手動跑一輪（sudo，用 nginx 身分跑，免得產生 root 擁有的 log 檔）**：在 `/usr/share/nginx/laravel` 跑 `sudo -u nginx php artisan app:translate-line-groups --once`，應印出「這一輪拿到 N 則訊息」、沒有錯誤
+  - **建立並啟用服務（sudo）**：範本在 `laravel/docs/deploy/line-group-translation.service`（`User=nginx`、`Restart=always`、工作目錄 `/usr/share/nginx/laravel`、log 進 journald，比照 `aps-worker.service`）。先用 `command -v php` 確認 php 路徑跟範本的 `ExecStart` 一樣（不一樣就改複製過去的那份）：
+    ```bash
+    sudo cp /usr/share/nginx/laravel/docs/deploy/line-group-translation.service /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now line-group-translation
+    systemctl status line-group-translation          # 要看到 active (running)
+    journalctl -u line-group-translation -f          # 即時看輸出；翻譯失敗的原因在 laravel.log
+    ```
+  - **之後每次部署 Laravel（safe-pull 之後）都要重啟（sudo）**：`sudo systemctl restart line-group-translation`。常駐程式不會自己讀新程式碼，不重啟就一直跑舊版
+  - **驗收**：在 mes `/maintain/line` 只打開一個測試群組的翻譯，用 30～50 則真實訊息（含沒有聲調的越南文、機台號碼、「停機」「當機」「叫料」「品檢」）看譯文，有錯的詞補進詞彙表；沒問題再開其他群組
+  - 翻譯只用 LINE reply，不吃每月推播額度；地端模型掛掉時翻譯就停，不會改送外部服務
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---
