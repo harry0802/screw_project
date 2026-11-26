@@ -1,0 +1,1990 @@
+From e84eb7ef973dd69ca26e9a0d9fcd69fb1dbdd732 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=F0=9F=90=A7Harry?= <s6968678@gmail.com>
+Date: Thu, 26 Nov 2026 08:17:18 +0000
+Subject: [PATCH] =?UTF-8?q?prototype:=20LINE=20=E7=B6=AD=E8=AD=B7=E9=A0=81?=
+ =?UTF-8?q?=E6=96=B0=E7=89=88=E6=8E=92=E6=B3=95=EF=BC=88A=EF=BC=8FB?=
+ =?UTF-8?q?=EF=BC=8FC=EF=BC=8FD=EF=BC=8C=3Flayout=3D=20=E5=88=87=E6=8F=9B?=
+ =?UTF-8?q?=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+丟棄用分支，不合併。定案 D：左側群組清單＋右側精簡卡片；
+「翻譯內容要不要留下」與發話人為假資料，只存在記憶體。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/views/field-issue-line/FieldIssueLine.vue |  24 ++
+ .../field-issue-line/prototype/GroupCardC.vue | 198 +++++++++++++
+ .../prototype/GroupsVariantA.vue              | 125 ++++++++
+ .../prototype/GroupsVariantB.vue              | 188 ++++++++++++
+ .../prototype/GroupsVariantC.vue              |  61 ++++
+ .../prototype/GroupsVariantD.vue              | 125 ++++++++
+ .../prototype/LineMaintenanceV2.vue           | 100 +++++++
+ .../prototype/PrototypeSwitcher.vue           |  52 ++++
+ .../prototype/V2GroupDetail.vue               | 231 +++++++++++++++
+ .../prototype/V2TranslateTab.vue              |  53 ++++
+ .../prototype/V2TranslationLogs.vue           | 269 ++++++++++++++++++
+ src/views/field-issue-line/prototype/lib.ts   | 185 ++++++++++++
+ .../prototype/useGroupRows.ts                 |  77 +++++
+ .../prototype/useGroupSettings.ts             | 146 ++++++++++
+ 14 files changed, 1834 insertions(+)
+ create mode 100644 src/views/field-issue-line/prototype/GroupCardC.vue
+ create mode 100644 src/views/field-issue-line/prototype/GroupsVariantA.vue
+ create mode 100644 src/views/field-issue-line/prototype/GroupsVariantB.vue
+ create mode 100644 src/views/field-issue-line/prototype/GroupsVariantC.vue
+ create mode 100644 src/views/field-issue-line/prototype/GroupsVariantD.vue
+ create mode 100644 src/views/field-issue-line/prototype/LineMaintenanceV2.vue
+ create mode 100644 src/views/field-issue-line/prototype/PrototypeSwitcher.vue
+ create mode 100644 src/views/field-issue-line/prototype/V2GroupDetail.vue
+ create mode 100644 src/views/field-issue-line/prototype/V2TranslateTab.vue
+ create mode 100644 src/views/field-issue-line/prototype/V2TranslationLogs.vue
+ create mode 100644 src/views/field-issue-line/prototype/lib.ts
+ create mode 100644 src/views/field-issue-line/prototype/useGroupRows.ts
+ create mode 100644 src/views/field-issue-line/prototype/useGroupSettings.ts
+
+diff --git a/src/views/field-issue-line/FieldIssueLine.vue b/src/views/field-issue-line/FieldIssueLine.vue
+index 940f0e8..d502849 100644
+--- a/src/views/field-issue-line/FieldIssueLine.vue
++++ b/src/views/field-issue-line/FieldIssueLine.vue
+@@ -1,5 +1,6 @@
+ <script setup lang="ts">
+ import { MotionConfig } from "motion-v";
++import { computed } from "vue";
+ 
+ import GlossarySection from "./components/GlossarySection.vue";
+ import LineGroupsSection from "./components/LineGroupsSection.vue";
+@@ -9,13 +10,35 @@ import MailRecipientsSection from "./components/MailRecipientsSection.vue";
+ import TranslationLogsSection from "./components/TranslationLogsSection.vue";
+ import TranslatorsSection from "./components/TranslatorsSection.vue";
+ import { PAGE_TEXT } from "./lib/constants";
++import {
++  LAYOUT,
++  type Layout,
++  LAYOUT_ALIAS,
++  LAYOUT_ORDER,
++  urlParams as params,
++} from "./prototype/lib";
++//! PROTOTYPE：?layout=a|b|c 切到新版原型，定案後拿掉
++import LineMaintenanceV2 from "./prototype/LineMaintenanceV2.vue";
++import PrototypeSwitcher from "./prototype/PrototypeSwitcher.vue";
++
++const layout = computed<Layout>({
++  get: () => {
++    const value = LAYOUT_ALIAS[params.layout] ?? params.layout;
++    return (LAYOUT_ORDER as readonly string[]).includes(value) ? (value as Layout) : LAYOUT.V1;
++  },
++  set: (value) => {
++    params.layout = value;
++  },
++});
+ </script>
+ 
+ <template>
+   <!--* reduced-motion="user"：使用者關了動態效果時只留淡入淡出，不位移 -->
+   <MotionConfig reduced-motion="user">
++    <LineMaintenanceV2 v-if="layout !== LAYOUT.V1" :variant="layout" />
+     <!--* 灰底襯白卡，全白太刺眼；負邊距抵掉版面外框的內距，灰底才鋪滿 -->
+     <div
++      v-else
+       class="tw:-mx-3 tw:-my-2 tw:min-h-[calc(100vh-12rem)] tw:bg-slate-100 tw:px-4 tw:pt-5 tw:pb-10"
+     >
+       <div class="tw:mx-auto tw:flex tw:w-full tw:max-w-[64rem] tw:flex-col tw:gap-4">
+@@ -38,5 +61,6 @@ import { PAGE_TEXT } from "./lib/constants";
+         <LineSettingsSection />
+       </div>
+     </div>
++    <PrototypeSwitcher v-model="layout" />
+   </MotionConfig>
+ </template>
+diff --git a/src/views/field-issue-line/prototype/GroupCardC.vue b/src/views/field-issue-line/prototype/GroupCardC.vue
+new file mode 100644
+index 0000000..404a00c
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/GroupCardC.vue
+@@ -0,0 +1,198 @@
++<script setup lang="ts">
++//! PROTOTYPE C：一群一張卡，設定全攤在卡上，不用點開就能改
++import UButton from "@nuxt/ui/components/Button.vue";
++import UInput from "@nuxt/ui/components/Input.vue";
++import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
++import USwitch from "@nuxt/ui/components/Switch.vue";
++import { AnimatePresence, motion } from "motion-v";
++import { computed } from "vue";
++
++import { GROUP_TEXT } from "../lib/constants";
++import type { LineGroupRow } from "../lib/types";
++import { MOTION, PRIVACY_MODE, PRIVACY_MODE_TEXT, SWITCH_CHIP_LABEL, V2_TEXT } from "./lib";
++import { useGroupSettings } from "./useGroupSettings";
++
++const RADIO_UI = {
++  fieldset: "tw:flex-wrap",
++  item: "tw:min-h-10 tw:items-center tw:px-3 tw:py-1.5 tw:has-data-[state=checked]:border-blue-300 tw:has-data-[state=checked]:bg-blue-50",
++  label: "tw:text-base tw:whitespace-nowrap",
++};
++const SHORT_SWITCH_LABEL = {
++  receives_reports: SWITCH_CHIP_LABEL.receives_reports,
++  receives_broadcasts: SWITCH_CHIP_LABEL.receives_broadcasts,
++  translates_messages: V2_TEXT.SHORT_TRANSLATE,
++} as const;
++
++const props = defineProps<{
++  group: LineGroupRow;
++}>();
++
++const {
++  isRenaming,
++  nameDraft,
++  isSaving,
++  isLocked,
++  isTranslating,
++  switches,
++  languages,
++  privacyItems,
++  privacyMode,
++  speakers,
++  subtitle,
++  toggle,
++  toggleLanguage,
++  toggleSpeaker,
++  startRename,
++  saveName,
++} = useGroupSettings(() => props.group);
++
++const shortSwitches = computed(() =>
++  switches.value.map((item) => ({ ...item, shortLabel: SHORT_SWITCH_LABEL[item.key] }))
++);
++const compactPrivacyItems = privacyItems.map(({ value, label }) => ({ value, label }));
++const privacyHint = computed(() => PRIVACY_MODE_TEXT[privacyMode.value].hint);
++</script>
++
++<template>
++  <article
++    :aria-label="group.displayName"
++    class="tw:flex tw:flex-col tw:rounded-xl tw:border tw:border-slate-300 tw:bg-white"
++    :class="group.has_left ? 'tw:opacity-70' : ''"
++  >
++    <header class="tw:flex tw:items-start tw:justify-between tw:gap-2 tw:px-5 tw:pt-4">
++      <form
++        v-if="isRenaming"
++        class="tw:flex tw:w-full tw:flex-wrap tw:items-center tw:gap-2"
++        @submit.prevent="saveName"
++      >
++        <UInput
++          v-model="nameDraft"
++          :aria-label="GROUP_TEXT.RENAME_LABEL(group.displayName)"
++          :placeholder="GROUP_TEXT.RENAME_PLACEHOLDER"
++          size="lg"
++          class="tw:min-w-0 tw:flex-1"
++          autofocus
++        />
++        <UButton type="submit" size="lg" color="info" :loading="isSaving">
++          {{ GROUP_TEXT.RENAME_SAVE }}
++        </UButton>
++        <UButton
++          type="button"
++          size="lg"
++          color="neutral"
++          variant="ghost"
++          @click="isRenaming = false"
++        >
++          {{ GROUP_TEXT.RENAME_CANCEL }}
++        </UButton>
++      </form>
++      <template v-else>
++        <div class="tw:min-w-0">
++          <h3 class="tw:mb-0 tw:text-lg tw:font-bold tw:text-slate-900">{{ group.displayName }}</h3>
++          <p class="tw:mb-0 tw:text-sm tw:text-slate-600">
++            {{ group.has_left ? GROUP_TEXT.LEFT_BADGE : subtitle }}
++          </p>
++        </div>
++        <UButton
++          v-if="!group.has_left"
++          size="md"
++          color="neutral"
++          variant="ghost"
++          icon="i-lucide-pencil"
++          :aria-label="GROUP_TEXT.RENAME_BUTTON_LABEL(group.displayName)"
++          @click="startRename"
++        />
++      </template>
++    </header>
++
++    <div class="tw:flex tw:flex-wrap tw:gap-x-5 tw:gap-y-2 tw:px-5 tw:pt-3 tw:pb-4">
++      <label
++        v-for="item in shortSwitches"
++        :key="item.key"
++        :title="item.description"
++        class="tw:mb-0 tw:flex tw:cursor-pointer tw:items-center tw:gap-2 tw:text-base tw:text-slate-800"
++      >
++        <USwitch
++          :model-value="item.isOn"
++          color="info"
++          size="lg"
++          :aria-label="item.ariaLabel"
++          :disabled="isLocked"
++          @update:model-value="toggle(item.key, Boolean($event))"
++        />
++        {{ item.shortLabel }}
++      </label>
++    </div>
++
++    <AnimatePresence :initial="false">
++      <motion.div
++        v-if="isTranslating"
++        v-bind="MOTION.REVEAL"
++        class="tw:overflow-hidden tw:border-t tw:border-slate-200 tw:bg-slate-50/70"
++      >
++        <dl
++          class="tw:mb-0 tw:grid tw:grid-cols-[4.5rem_minmax(0,1fr)] tw:gap-x-3 tw:gap-y-3 tw:px-5 tw:py-4"
++        >
++          <dt class="tw:pt-1.5 tw:text-sm tw:font-medium tw:text-slate-600">
++            {{ V2_TEXT.SHORT_LANGUAGES }}
++          </dt>
++          <dd class="tw:mb-0 tw:flex tw:flex-wrap tw:gap-1.5">
++            <UButton
++              v-for="language in languages"
++              :key="language.code"
++              size="md"
++              :color="language.isOn ? 'info' : 'neutral'"
++              :variant="language.isOn ? 'soft' : 'outline'"
++              :icon="language.isOn ? 'i-lucide-check' : undefined"
++              :aria-pressed="language.isOn"
++              :disabled="language.isDisabled"
++              @click="toggleLanguage(language.code, language.isOn)"
++            >
++              {{ language.name }}
++            </UButton>
++          </dd>
++
++          <dt class="tw:pt-2 tw:text-sm tw:font-medium tw:text-slate-600">
++            {{ V2_TEXT.SHORT_CONTENT }}
++          </dt>
++          <dd class="tw:mb-0">
++            <URadioGroup
++              v-model="privacyMode"
++              :items="compactPrivacyItems"
++              orientation="horizontal"
++              variant="table"
++              color="info"
++              :aria-label="V2_TEXT.DETAIL_PRIVACY"
++              :disabled="group.has_left"
++              :ui="RADIO_UI"
++            />
++            <p class="tw:mt-1.5 tw:mb-0 tw:text-sm tw:text-slate-600">{{ privacyHint }}</p>
++            <AnimatePresence :initial="false">
++              <motion.div
++                v-if="privacyMode === PRIVACY_MODE.SOME"
++                v-bind="MOTION.REVEAL"
++                class="tw:overflow-hidden"
++              >
++                <div class="tw:flex tw:flex-wrap tw:gap-1.5 tw:pt-2.5">
++                  <UButton
++                    v-for="speaker in speakers"
++                    :key="speaker.id"
++                    size="md"
++                    color="neutral"
++                    :variant="speaker.isExcluded ? 'solid' : 'outline'"
++                    :icon="speaker.isExcluded ? 'i-lucide-eye-off' : undefined"
++                    :aria-pressed="speaker.isExcluded"
++                    :title="speaker.lastSpokeText"
++                    @click="toggleSpeaker(speaker.id, !speaker.isExcluded)"
++                  >
++                    {{ speaker.name }}
++                  </UButton>
++                </div>
++              </motion.div>
++            </AnimatePresence>
++          </dd>
++        </dl>
++      </motion.div>
++    </AnimatePresence>
++  </article>
++</template>
+diff --git a/src/views/field-issue-line/prototype/GroupsVariantA.vue b/src/views/field-issue-line/prototype/GroupsVariantA.vue
+new file mode 100644
+index 0000000..cb14fae
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/GroupsVariantA.vue
+@@ -0,0 +1,125 @@
++<script setup lang="ts">
++//! PROTOTYPE A：左邊群組清單只看狀態，右邊直接顯示選中群組的設定（不開視窗）
++import UButton from "@nuxt/ui/components/Button.vue";
++import UCheckbox from "@nuxt/ui/components/Checkbox.vue";
++import { computed } from "vue";
++
++import { GROUP_TEXT, PAGE_TEXT } from "../lib/constants";
++import { urlParams, V2_TEXT } from "./lib";
++import { useGroupRows } from "./useGroupRows";
++import V2GroupDetail from "./V2GroupDetail.vue";
++
++import ILucideEyeOff from "~icons/lucide/eye-off";
++
++const { query, syncMutation, isLeftShown, leftCount, rows, costLines, sync } = useGroupRows();
++
++//* 沒指定群組就選第一群，右邊永遠有東西看
++const selected = computed(
++  () => rows.value.find((row) => String(row.id) === urlParams.group) ?? rows.value[0]
++);
++
++function select(id: number) {
++  urlParams.group = String(id);
++}
++</script>
++
++<template>
++  <p v-if="query.isLoading.value" class="tw:mb-0 tw:text-base tw:text-slate-600">
++    {{ PAGE_TEXT.LOADING }}
++  </p>
++  <p v-else-if="query.isError.value" class="tw:mb-0 tw:text-base tw:text-red-700">
++    {{ GROUP_TEXT.LOAD_FAILED }}
++  </p>
++  <p v-else-if="rows.length === 0" class="tw:mb-0 tw:text-base tw:text-slate-700">
++    {{ GROUP_TEXT.EMPTY }}
++  </p>
++  <div
++    v-else
++    class="tw:grid tw:items-start tw:gap-4 tw:md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]"
++  >
++    <aside
++      :aria-label="GROUP_TEXT.TITLE"
++      class="tw:overflow-hidden tw:rounded-xl tw:border tw:border-slate-300 tw:bg-white"
++    >
++      <div
++        class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-slate-200 tw:py-2 tw:pr-2 tw:pl-4"
++      >
++        <h2 class="tw:mb-0 tw:text-base tw:font-bold tw:text-slate-900">
++          {{ V2_TEXT.GROUP_COUNT(rows.length) }}
++        </h2>
++        <UButton
++          size="lg"
++          color="neutral"
++          variant="ghost"
++          icon="i-lucide-refresh-cw"
++          :loading="syncMutation.isPending.value"
++          @click="sync"
++        >
++          {{ GROUP_TEXT.SYNC }}
++        </UButton>
++      </div>
++      <ul class="tw:m-0 tw:list-none tw:p-0">
++        <li
++          v-for="row in rows"
++          :key="row.id"
++          class="tw:border-b tw:border-slate-100 tw:last:border-b-0"
++        >
++          <button
++            type="button"
++            :aria-current="row.id === selected?.id ? 'true' : undefined"
++            class="tw:block tw:w-full tw:cursor-pointer tw:border-0 tw:border-l-4 tw:border-solid tw:px-4 tw:py-3 tw:text-left tw:transition-colors tw:duration-150 tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-blue-600"
++            :class="
++              row.id === selected?.id
++                ? 'tw:border-blue-600 tw:bg-blue-50'
++                : 'tw:border-transparent tw:bg-transparent tw:hover:bg-slate-50'
++            "
++            @click="select(row.id)"
++          >
++            <span class="tw:flex tw:items-baseline tw:justify-between tw:gap-3">
++              <span
++                class="tw:truncate tw:text-base tw:font-medium"
++                :class="row.has_left ? 'tw:text-slate-500' : 'tw:text-slate-900'"
++              >
++                {{ row.displayName }}
++              </span>
++              <span class="tw:shrink-0 tw:text-sm tw:tabular-nums tw:text-slate-500">
++                {{ row.memberCountText }}
++              </span>
++            </span>
++            <span class="tw:mt-0.5 tw:block tw:text-sm tw:text-slate-600">
++              {{ row.featureText }}
++            </span>
++            <span
++              v-if="row.privacyText"
++              class="tw:mt-1 tw:inline-flex tw:items-center tw:gap-1 tw:text-sm tw:text-slate-600"
++            >
++              <ILucideEyeOff class="tw:size-4" aria-hidden="true" />
++              {{ row.privacyText }}
++            </span>
++          </button>
++        </li>
++      </ul>
++      <div class="tw:border-t tw:border-slate-200 tw:bg-slate-50 tw:px-4 tw:py-3">
++        <UCheckbox
++          v-if="leftCount > 0"
++          v-model="isLeftShown"
++          :label="GROUP_TEXT.SHOW_LEFT(leftCount)"
++          size="lg"
++          class="tw:mb-2"
++          :ui="{ label: 'tw:text-sm tw:text-slate-700' }"
++        />
++        <ul class="tw:m-0 tw:list-none tw:space-y-0.5 tw:p-0 tw:text-sm tw:text-slate-600">
++          <li
++            v-for="line in costLines"
++            :key="line.key"
++            :class="line.isEmpty ? 'tw:font-medium tw:text-amber-800' : ''"
++          >
++            {{ line.text }}
++          </li>
++        </ul>
++      </div>
++    </aside>
++
++    <V2GroupDetail v-if="selected" :key="selected.id" :group="selected" />
++  </div>
++</template>
+diff --git a/src/views/field-issue-line/prototype/GroupsVariantB.vue b/src/views/field-issue-line/prototype/GroupsVariantB.vue
+new file mode 100644
+index 0000000..adb7a91
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/GroupsVariantB.vue
+@@ -0,0 +1,188 @@
++<script setup lang="ts">
++//! PROTOTYPE B：表格一群一列只看狀態，點一列就在底下展開設定（同時只開一群）
++import UButton from "@nuxt/ui/components/Button.vue";
++import UCheckbox from "@nuxt/ui/components/Checkbox.vue";
++import { AnimatePresence, motion } from "motion-v";
++import { computed } from "vue";
++
++import { GROUP_SWITCH, GROUP_TEXT, PAGE_TEXT } from "../lib/constants";
++import { MOTION, SWITCH_CHIP_LABEL, urlParams, V2_TEXT } from "./lib";
++import { useGroupRows } from "./useGroupRows";
++import V2GroupDetail from "./V2GroupDetail.vue";
++
++import ILucideCheck from "~icons/lucide/check";
++import ILucideChevronDown from "~icons/lucide/chevron-down";
++import ILucideEyeOff from "~icons/lucide/eye-off";
++
++const COLUMN_COUNT = 6;
++
++const { query, syncMutation, isLeftShown, leftCount, rows, costLines, sync } = useGroupRows();
++
++const tableRows = computed(() =>
++  rows.value.map((row) => ({
++    ...row,
++    isOpen: String(row.id) === urlParams.group,
++    languageText: row[GROUP_SWITCH.TRANSLATION]
++      ? V2_TEXT.LANGUAGE_COUNT(row.translation_languages.length)
++      : null,
++  }))
++);
++
++function toggleRow(id: number) {
++  if (urlParams.group === String(id)) {
++    delete urlParams.group;
++    return;
++  }
++  urlParams.group = String(id);
++}
++</script>
++
++<template>
++  <p v-if="query.isLoading.value" class="tw:mb-0 tw:text-base tw:text-slate-600">
++    {{ PAGE_TEXT.LOADING }}
++  </p>
++  <p v-else-if="query.isError.value" class="tw:mb-0 tw:text-base tw:text-red-700">
++    {{ GROUP_TEXT.LOAD_FAILED }}
++  </p>
++  <section
++    v-else
++    :aria-label="GROUP_TEXT.TITLE"
++    class="tw:overflow-hidden tw:rounded-xl tw:border tw:border-slate-300 tw:bg-white"
++  >
++    <div
++      class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-slate-200 tw:px-5 tw:py-2.5"
++    >
++      <h2 class="tw:mb-0 tw:text-base tw:font-bold tw:text-slate-900">
++        {{ V2_TEXT.GROUP_COUNT(rows.length) }}
++      </h2>
++      <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-4">
++        <UCheckbox
++          v-if="leftCount > 0"
++          v-model="isLeftShown"
++          :label="GROUP_TEXT.SHOW_LEFT(leftCount)"
++          size="lg"
++          :ui="{ label: 'tw:text-sm tw:text-slate-700' }"
++        />
++        <UButton
++          size="lg"
++          color="neutral"
++          variant="ghost"
++          icon="i-lucide-refresh-cw"
++          :loading="syncMutation.isPending.value"
++          @click="sync"
++        >
++          {{ GROUP_TEXT.SYNC }}
++        </UButton>
++      </div>
++    </div>
++
++    <div class="tw:overflow-x-auto">
++      <table :aria-label="GROUP_TEXT.TITLE" class="tw:w-full tw:min-w-[44rem] tw:border-collapse">
++        <thead class="tw:bg-slate-50 tw:text-left tw:text-sm tw:text-slate-600">
++          <tr class="tw:border-b tw:border-slate-200">
++            <th class="tw:px-5 tw:py-2.5 tw:font-medium">{{ GROUP_TEXT.COLUMN_NAME }}</th>
++            <th class="tw:px-3 tw:py-2.5 tw:text-right tw:font-medium">
++              {{ GROUP_TEXT.COLUMN_MEMBERS }}
++            </th>
++            <th class="tw:px-3 tw:py-2.5 tw:font-medium">
++              {{ SWITCH_CHIP_LABEL.receives_reports }}
++            </th>
++            <th class="tw:px-3 tw:py-2.5 tw:font-medium">
++              {{ SWITCH_CHIP_LABEL.receives_broadcasts }}
++            </th>
++            <th class="tw:px-3 tw:py-2.5 tw:font-medium">{{ V2_TEXT.SHORT_TRANSLATE }}</th>
++            <th class="tw:px-3 tw:py-2.5 tw:font-medium">{{ V2_TEXT.SHORT_CONTENT }}</th>
++          </tr>
++        </thead>
++        <tbody>
++          <template v-for="row in tableRows" :key="row.id">
++            <tr
++              class="tw:cursor-pointer tw:border-b tw:border-slate-200 tw:text-base tw:transition-colors tw:duration-150"
++              :class="row.isOpen ? 'tw:bg-blue-50' : 'tw:hover:bg-slate-50 tw:even:bg-slate-50/50'"
++              @click="toggleRow(row.id)"
++            >
++              <td class="tw:px-5 tw:py-3">
++                <button
++                  type="button"
++                  :aria-expanded="row.isOpen"
++                  class="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-2 tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:font-medium tw:focus-visible:outline-2 tw:focus-visible:outline-blue-600"
++                  :class="row.has_left ? 'tw:text-slate-500' : 'tw:text-slate-900'"
++                  @click.stop="toggleRow(row.id)"
++                >
++                  <ILucideChevronDown
++                    class="tw:size-5 tw:shrink-0 tw:text-slate-500 tw:transition-transform tw:duration-200 tw:motion-reduce:transition-none"
++                    :class="row.isOpen ? 'tw:rotate-180' : ''"
++                    aria-hidden="true"
++                  />
++                  {{ row.displayName }}
++                </button>
++              </td>
++              <td class="tw:px-3 tw:py-3 tw:text-right tw:tabular-nums tw:text-slate-600">
++                {{ row.memberCountText }}
++              </td>
++              <td class="tw:px-3 tw:py-3">
++                <span
++                  v-if="row.receives_reports"
++                  class="tw:inline-flex tw:items-center tw:gap-1 tw:text-blue-700"
++                >
++                  <ILucideCheck class="tw:size-4" aria-hidden="true" />{{ V2_TEXT.RECEIVING }}
++                </span>
++                <span v-else class="tw:text-slate-400">{{ GROUP_TEXT.SWITCH_OFF }}</span>
++              </td>
++              <td class="tw:px-3 tw:py-3">
++                <span
++                  v-if="row.receives_broadcasts"
++                  class="tw:inline-flex tw:items-center tw:gap-1 tw:text-blue-700"
++                >
++                  <ILucideCheck class="tw:size-4" aria-hidden="true" />{{ V2_TEXT.RECEIVING }}
++                </span>
++                <span v-else class="tw:text-slate-400">{{ GROUP_TEXT.SWITCH_OFF }}</span>
++              </td>
++              <td class="tw:px-3 tw:py-3">
++                <span
++                  v-if="row.languageText"
++                  class="tw:inline-flex tw:items-center tw:gap-1 tw:text-blue-700"
++                >
++                  <ILucideCheck class="tw:size-4" aria-hidden="true" />{{ row.languageText }}
++                </span>
++                <span v-else class="tw:text-slate-400">{{ GROUP_TEXT.SWITCH_OFF }}</span>
++              </td>
++              <td class="tw:px-3 tw:py-3 tw:text-sm">
++                <span
++                  v-if="row.privacyText"
++                  class="tw:inline-flex tw:items-center tw:gap-1 tw:text-slate-700"
++                >
++                  <ILucideEyeOff class="tw:size-4" aria-hidden="true" />{{ row.privacyText }}
++                </span>
++                <span v-else class="tw:text-slate-400">{{ V2_TEXT.CONTENT_KEPT }}</span>
++              </td>
++            </tr>
++            <tr v-if="row.isOpen" class="tw:border-b tw:border-slate-200 tw:bg-slate-50/60">
++              <td :colspan="COLUMN_COUNT" class="tw:p-0">
++                <AnimatePresence>
++                  <motion.div v-bind="MOTION.REVEAL" class="tw:overflow-hidden">
++                    <div class="tw:mx-auto tw:max-w-[48rem]">
++                      <V2GroupDetail :group="row" embedded />
++                    </div>
++                  </motion.div>
++                </AnimatePresence>
++              </td>
++            </tr>
++          </template>
++        </tbody>
++      </table>
++    </div>
++
++    <ul
++      class="tw:m-0 tw:flex tw:list-none tw:flex-wrap tw:gap-x-6 tw:gap-y-1 tw:border-t tw:border-slate-200 tw:bg-slate-50 tw:px-5 tw:py-2.5 tw:text-sm tw:text-slate-600"
++    >
++      <li
++        v-for="line in costLines"
++        :key="line.key"
++        :class="line.isEmpty ? 'tw:font-medium tw:text-amber-800' : ''"
++      >
++        {{ line.text }}
++      </li>
++    </ul>
++  </section>
++</template>
+diff --git a/src/views/field-issue-line/prototype/GroupsVariantC.vue b/src/views/field-issue-line/prototype/GroupsVariantC.vue
+new file mode 100644
+index 0000000..9b4db02
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/GroupsVariantC.vue
+@@ -0,0 +1,61 @@
++<script setup lang="ts">
++//! PROTOTYPE C：卡片牆，每群一張卡、設定全攤開
++import UButton from "@nuxt/ui/components/Button.vue";
++import UCheckbox from "@nuxt/ui/components/Checkbox.vue";
++
++import { GROUP_TEXT, PAGE_TEXT } from "../lib/constants";
++import GroupCardC from "./GroupCardC.vue";
++import { V2_TEXT } from "./lib";
++import { useGroupRows } from "./useGroupRows";
++
++const { query, syncMutation, isLeftShown, leftCount, rows, costLines, sync } = useGroupRows();
++</script>
++
++<template>
++  <p v-if="query.isLoading.value" class="tw:mb-0 tw:text-base tw:text-slate-600">
++    {{ PAGE_TEXT.LOADING }}
++  </p>
++  <p v-else-if="query.isError.value" class="tw:mb-0 tw:text-base tw:text-red-700">
++    {{ GROUP_TEXT.LOAD_FAILED }}
++  </p>
++  <section v-else :aria-label="GROUP_TEXT.TITLE" class="tw:flex tw:flex-col tw:gap-3">
++    <div class="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
++      <div class="tw:flex tw:flex-wrap tw:items-baseline tw:gap-x-5 tw:gap-y-1">
++        <h2 class="tw:mb-0 tw:text-base tw:font-bold tw:text-slate-900">
++          {{ V2_TEXT.GROUP_COUNT(rows.length) }}
++        </h2>
++        <span
++          v-for="line in costLines"
++          :key="line.key"
++          class="tw:text-sm"
++          :class="line.isEmpty ? 'tw:font-medium tw:text-amber-800' : 'tw:text-slate-600'"
++        >
++          {{ line.text }}
++        </span>
++      </div>
++      <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-4">
++        <UCheckbox
++          v-if="leftCount > 0"
++          v-model="isLeftShown"
++          :label="GROUP_TEXT.SHOW_LEFT(leftCount)"
++          size="lg"
++          :ui="{ label: 'tw:text-sm tw:text-slate-700' }"
++        />
++        <UButton
++          size="lg"
++          color="neutral"
++          variant="outline"
++          icon="i-lucide-refresh-cw"
++          :loading="syncMutation.isPending.value"
++          @click="sync"
++        >
++          {{ GROUP_TEXT.SYNC }}
++        </UButton>
++      </div>
++    </div>
++
++    <div class="tw:grid tw:items-start tw:gap-4 tw:lg:grid-cols-2">
++      <GroupCardC v-for="row in rows" :key="row.id" :group="row" />
++    </div>
++  </section>
++</template>
+diff --git a/src/views/field-issue-line/prototype/GroupsVariantD.vue b/src/views/field-issue-line/prototype/GroupsVariantD.vue
+new file mode 100644
+index 0000000..c5c5b8f
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/GroupsVariantD.vue
+@@ -0,0 +1,125 @@
++<script setup lang="ts">
++//! PROTOTYPE D：A 的左側群組清單＋C 的精簡卡片（右邊只放開關、語言、內容，不寫長說明）
++import UButton from "@nuxt/ui/components/Button.vue";
++import UCheckbox from "@nuxt/ui/components/Checkbox.vue";
++import { computed } from "vue";
++
++import { GROUP_TEXT, PAGE_TEXT } from "../lib/constants";
++import GroupCardC from "./GroupCardC.vue";
++import { urlParams, V2_TEXT } from "./lib";
++import { useGroupRows } from "./useGroupRows";
++
++import ILucideEyeOff from "~icons/lucide/eye-off";
++
++const { query, syncMutation, isLeftShown, leftCount, rows, costLines, sync } = useGroupRows();
++
++//* 沒指定群組就選第一群，右邊永遠有東西看
++const selected = computed(
++  () => rows.value.find((row) => String(row.id) === urlParams.group) ?? rows.value[0]
++);
++
++function select(id: number) {
++  urlParams.group = String(id);
++}
++</script>
++
++<template>
++  <p v-if="query.isLoading.value" class="tw:mb-0 tw:text-base tw:text-slate-600">
++    {{ PAGE_TEXT.LOADING }}
++  </p>
++  <p v-else-if="query.isError.value" class="tw:mb-0 tw:text-base tw:text-red-700">
++    {{ GROUP_TEXT.LOAD_FAILED }}
++  </p>
++  <p v-else-if="rows.length === 0" class="tw:mb-0 tw:text-base tw:text-slate-700">
++    {{ GROUP_TEXT.EMPTY }}
++  </p>
++  <div
++    v-else
++    class="tw:grid tw:items-start tw:gap-4 tw:md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]"
++  >
++    <aside
++      :aria-label="GROUP_TEXT.TITLE"
++      class="tw:overflow-hidden tw:rounded-xl tw:border tw:border-slate-300 tw:bg-white"
++    >
++      <div
++        class="tw:flex tw:items-center tw:justify-between tw:gap-2 tw:border-b tw:border-slate-200 tw:py-2 tw:pr-2 tw:pl-4"
++      >
++        <h2 class="tw:mb-0 tw:text-base tw:font-bold tw:text-slate-900">
++          {{ V2_TEXT.GROUP_COUNT(rows.length) }}
++        </h2>
++        <UButton
++          size="lg"
++          color="neutral"
++          variant="ghost"
++          icon="i-lucide-refresh-cw"
++          :loading="syncMutation.isPending.value"
++          @click="sync"
++        >
++          {{ GROUP_TEXT.SYNC }}
++        </UButton>
++      </div>
++      <ul class="tw:m-0 tw:list-none tw:p-0">
++        <li
++          v-for="row in rows"
++          :key="row.id"
++          class="tw:border-b tw:border-slate-100 tw:last:border-b-0"
++        >
++          <button
++            type="button"
++            :aria-current="row.id === selected?.id ? 'true' : undefined"
++            class="tw:block tw:w-full tw:cursor-pointer tw:border-0 tw:border-l-4 tw:border-solid tw:px-4 tw:py-3 tw:text-left tw:transition-colors tw:duration-150 tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-blue-600"
++            :class="
++              row.id === selected?.id
++                ? 'tw:border-blue-600 tw:bg-blue-50'
++                : 'tw:border-transparent tw:bg-transparent tw:hover:bg-slate-50'
++            "
++            @click="select(row.id)"
++          >
++            <span class="tw:flex tw:items-baseline tw:justify-between tw:gap-3">
++              <span
++                class="tw:truncate tw:text-base tw:font-medium"
++                :class="row.has_left ? 'tw:text-slate-500' : 'tw:text-slate-900'"
++              >
++                {{ row.displayName }}
++              </span>
++              <span class="tw:shrink-0 tw:text-sm tw:tabular-nums tw:text-slate-500">
++                {{ row.memberCountText }}
++              </span>
++            </span>
++            <span class="tw:mt-0.5 tw:block tw:text-sm tw:text-slate-600">
++              {{ row.featureText }}
++            </span>
++            <span
++              v-if="row.privacyText"
++              class="tw:mt-1 tw:inline-flex tw:items-center tw:gap-1 tw:text-sm tw:text-slate-600"
++            >
++              <ILucideEyeOff class="tw:size-4" aria-hidden="true" />
++              {{ row.privacyText }}
++            </span>
++          </button>
++        </li>
++      </ul>
++      <div class="tw:border-t tw:border-slate-200 tw:bg-slate-50 tw:px-4 tw:py-3">
++        <UCheckbox
++          v-if="leftCount > 0"
++          v-model="isLeftShown"
++          :label="GROUP_TEXT.SHOW_LEFT(leftCount)"
++          size="lg"
++          class="tw:mb-2"
++          :ui="{ label: 'tw:text-sm tw:text-slate-700' }"
++        />
++        <ul class="tw:m-0 tw:list-none tw:space-y-0.5 tw:p-0 tw:text-sm tw:text-slate-600">
++          <li
++            v-for="line in costLines"
++            :key="line.key"
++            :class="line.isEmpty ? 'tw:font-medium tw:text-amber-800' : ''"
++          >
++            {{ line.text }}
++          </li>
++        </ul>
++      </div>
++    </aside>
++
++    <GroupCardC v-if="selected" :key="selected.id" :group="selected" />
++  </div>
++</template>
+diff --git a/src/views/field-issue-line/prototype/LineMaintenanceV2.vue b/src/views/field-issue-line/prototype/LineMaintenanceV2.vue
+new file mode 100644
+index 0000000..f53641d
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/LineMaintenanceV2.vue
+@@ -0,0 +1,100 @@
++<script setup lang="ts">
++//! PROTOTYPE：LINE 維護頁新版；群組分頁有 A／B／C 三種排法，其他分頁共用
++import UTabs from "@nuxt/ui/components/Tabs.vue";
++import { computed } from "vue";
++
++import LineQuotaSection from "../components/LineQuotaSection.vue";
++import LineSettingsSection from "../components/LineSettingsSection.vue";
++import MailRecipientsSection from "../components/MailRecipientsSection.vue";
++import GroupsVariantA from "./GroupsVariantA.vue";
++import GroupsVariantB from "./GroupsVariantB.vue";
++import GroupsVariantC from "./GroupsVariantC.vue";
++import GroupsVariantD from "./GroupsVariantD.vue";
++import {
++  LAYOUT,
++  TAB,
++  type Tab,
++  TAB_LABEL,
++  TAB_ORDER,
++  urlParams,
++  V2_TEXT,
++  type Variant,
++} from "./lib";
++import V2TranslateTab from "./V2TranslateTab.vue";
++
++const props = defineProps<{
++  variant: Variant;
++}>();
++
++const GROUPS_VARIANT = {
++  [LAYOUT.A]: GroupsVariantA,
++  [LAYOUT.B]: GroupsVariantB,
++  [LAYOUT.C]: GroupsVariantC,
++  [LAYOUT.D]: GroupsVariantD,
++} as const;
++
++const TAB_ICON: Record<Tab, string> = {
++  [TAB.GROUPS]: "i-lucide-users",
++  [TAB.TRANSLATE]: "i-lucide-languages",
++  [TAB.REPORTS]: "i-lucide-mail",
++  [TAB.CONNECTION]: "i-lucide-plug",
++};
++const TAB_UI = {
++  //* 手機寬度放不下四個分頁時可以左右滑，字不截斷
++  list: "tw:overflow-x-auto tw:border-b tw:border-slate-300",
++  trigger:
++    "tw:shrink-0 tw:px-3 tw:py-3 tw:text-base tw:sm:px-4 tw:data-[state=inactive]:text-slate-600",
++  label: "tw:whitespace-nowrap",
++  indicator: "tw:bg-blue-600",
++};
++
++const tabItems = TAB_ORDER.map((value) => ({
++  value,
++  label: TAB_LABEL[value],
++  icon: TAB_ICON[value],
++}));
++
++const groupsComponent = computed(() => GROUPS_VARIANT[props.variant]);
++
++//* 停在哪個分頁記在網址上，重新整理還在同一頁
++const tab = computed<string | number>({
++  get: () =>
++    (TAB_ORDER as readonly string[]).includes(urlParams.tab) ? urlParams.tab : TAB.GROUPS,
++  set: (value) => {
++    urlParams.tab = String(value);
++  },
++});
++</script>
++
++<template>
++  <!--* 灰底襯白卡，全白太刺眼；負邊距抵掉版面外框的內距，灰底才鋪滿 -->
++  <div
++    class="tw:-mx-3 tw:-my-2 tw:min-h-[calc(100vh-12rem)] tw:bg-slate-100 tw:px-4 tw:pt-6 tw:pb-20"
++  >
++    <div class="tw:mx-auto tw:flex tw:w-full tw:max-w-[72rem] tw:flex-col tw:gap-5">
++      <header class="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-x-6 tw:gap-y-3">
++        <div class="tw:min-w-0">
++          <h1 class="tw:mb-1 tw:text-2xl tw:font-bold tw:text-slate-900">{{ V2_TEXT.TITLE }}</h1>
++          <p class="tw:mb-0 tw:max-w-[40rem] tw:text-base tw:text-slate-600">
++            {{ V2_TEXT.INTRO }}
++          </p>
++        </div>
++        <LineQuotaSection />
++      </header>
++
++      <UTabs
++        v-model="tab"
++        :items="tabItems"
++        :content="false"
++        variant="link"
++        color="info"
++        :ui="TAB_UI"
++      />
++
++      <component :is="groupsComponent" v-if="tab === TAB.GROUPS" />
++      <V2TranslateTab v-else-if="tab === TAB.TRANSLATE" />
++      <MailRecipientsSection v-else-if="tab === TAB.REPORTS" />
++      <LineSettingsSection v-else />
++    </div>
++  </div>
++</template>
+diff --git a/src/views/field-issue-line/prototype/PrototypeSwitcher.vue b/src/views/field-issue-line/prototype/PrototypeSwitcher.vue
+new file mode 100644
+index 0000000..9127cbb
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/PrototypeSwitcher.vue
+@@ -0,0 +1,52 @@
++<script setup lang="ts">
++//! PROTOTYPE：切換新舊版的浮動列，只在開發環境出現
++import { onKeyStroke } from "@vueuse/core";
++import { computed } from "vue";
++
++import { type Layout, LAYOUT_LABEL, LAYOUT_ORDER } from "./lib";
++
++const layout = defineModel<Layout>({ required: true });
++
++const isShown = import.meta.env.DEV;
++const label = computed(() => LAYOUT_LABEL[layout.value]);
++
++function step(offset: number) {
++  const index = LAYOUT_ORDER.indexOf(layout.value);
++  layout.value = LAYOUT_ORDER[(index + offset + LAYOUT_ORDER.length) % LAYOUT_ORDER.length];
++}
++
++function isTyping(event: KeyboardEvent) {
++  const target = event.target as HTMLElement | null;
++  return Boolean(target?.closest("input, textarea, select, [contenteditable]"));
++}
++
++onKeyStroke(["ArrowLeft", "ArrowRight"], (event) => {
++  if (isTyping(event) || event.altKey || event.metaKey || event.ctrlKey) return;
++  step(event.key === "ArrowLeft" ? -1 : 1);
++});
++</script>
++
++<template>
++  <div
++    v-if="isShown"
++    class="tw:fixed tw:bottom-5 tw:left-1/2 tw:z-[60] tw:flex tw:-translate-x-1/2 tw:items-center tw:gap-1 tw:rounded-full tw:bg-zinc-900 tw:px-2 tw:py-1.5 tw:text-sm tw:text-white tw:shadow-xl"
++  >
++    <button
++      type="button"
++      class="tw:rounded-full tw:px-2.5 tw:py-1 tw:hover:bg-white/15"
++      aria-label="上一版"
++      @click="step(-1)"
++    >
++      ‹
++    </button>
++    <span class="tw:px-2 tw:whitespace-nowrap">原型：{{ label }}</span>
++    <button
++      type="button"
++      class="tw:rounded-full tw:px-2.5 tw:py-1 tw:hover:bg-white/15"
++      aria-label="下一版"
++      @click="step(1)"
++    >
++      ›
++    </button>
++  </div>
++</template>
+diff --git a/src/views/field-issue-line/prototype/V2GroupDetail.vue b/src/views/field-issue-line/prototype/V2GroupDetail.vue
+new file mode 100644
+index 0000000..f46575f
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/V2GroupDetail.vue
+@@ -0,0 +1,231 @@
++<script setup lang="ts">
++//! PROTOTYPE：單一群組的設定（A 版右側、B 版展開列共用）
++import UAlert from "@nuxt/ui/components/Alert.vue";
++import UButton from "@nuxt/ui/components/Button.vue";
++import UCheckbox from "@nuxt/ui/components/Checkbox.vue";
++import UInput from "@nuxt/ui/components/Input.vue";
++import URadioGroup from "@nuxt/ui/components/RadioGroup.vue";
++import USwitch from "@nuxt/ui/components/Switch.vue";
++import { AnimatePresence, motion } from "motion-v";
++
++import { GROUP_TEXT } from "../lib/constants";
++import type { LineGroupRow } from "../lib/types";
++import { MOTION, PRIVACY_MODE, V2_TEXT } from "./lib";
++import { useGroupSettings } from "./useGroupSettings";
++
++const RADIO_UI = {
++  fieldset: "tw:gap-2",
++  item: "tw:items-start tw:rounded-lg tw:px-4 tw:py-3 tw:has-data-[state=checked]:border-blue-300 tw:has-data-[state=checked]:bg-blue-50",
++  label: "tw:text-base tw:font-medium",
++  description: "tw:text-sm tw:text-slate-600",
++};
++
++const props = defineProps<{
++  group: LineGroupRow;
++  /** 嵌在 B 版展開列裡：不畫外框、不重複群組名稱 */
++  embedded?: boolean;
++}>();
++
++const {
++  isRenaming,
++  nameDraft,
++  isSaving,
++  isLocked,
++  isTranslating,
++  switches,
++  languages,
++  privacyItems,
++  privacyMode,
++  speakers,
++  subtitle,
++  toggle,
++  toggleLanguage,
++  toggleSpeaker,
++  startRename,
++  saveName,
++} = useGroupSettings(() => props.group);
++</script>
++
++<template>
++  <motion.section
++    v-bind="MOTION.FADE_SWAP"
++    :aria-label="group.displayName"
++    :class="embedded ? '' : 'tw:rounded-xl tw:border tw:border-slate-300 tw:bg-white'"
++  >
++    <header
++      :class="embedded ? 'tw:px-6 tw:pt-4' : 'tw:border-b tw:border-slate-200 tw:px-6 tw:py-4'"
++    >
++      <form
++        v-if="isRenaming"
++        class="tw:flex tw:flex-wrap tw:items-center tw:gap-2"
++        @submit.prevent="saveName"
++      >
++        <UInput
++          v-model="nameDraft"
++          :aria-label="GROUP_TEXT.RENAME_LABEL(group.displayName)"
++          :placeholder="GROUP_TEXT.RENAME_PLACEHOLDER"
++          size="lg"
++          class="tw:w-full tw:sm:w-72"
++          autofocus
++        />
++        <UButton type="submit" size="lg" color="info" :loading="isSaving">
++          {{ GROUP_TEXT.RENAME_SAVE }}
++        </UButton>
++        <UButton
++          type="button"
++          size="lg"
++          color="neutral"
++          variant="ghost"
++          @click="isRenaming = false"
++        >
++          {{ GROUP_TEXT.RENAME_CANCEL }}
++        </UButton>
++      </form>
++      <div
++        v-else
++        class="tw:flex tw:flex-wrap tw:items-start tw:gap-3"
++        :class="embedded ? 'tw:justify-end' : 'tw:justify-between'"
++      >
++        <div v-if="!embedded" class="tw:min-w-0">
++          <h2 class="tw:mb-0.5 tw:text-xl tw:font-bold tw:text-slate-900">
++            {{ group.displayName }}
++          </h2>
++          <p class="tw:mb-0 tw:text-base tw:text-slate-600">{{ subtitle }}</p>
++        </div>
++        <UButton
++          v-if="!group.has_left"
++          size="lg"
++          color="neutral"
++          variant="outline"
++          icon="i-lucide-pencil"
++          @click="startRename"
++        >
++          {{ GROUP_TEXT.RENAME }}
++        </UButton>
++      </div>
++    </header>
++
++    <div class="tw:flex tw:flex-col tw:gap-6 tw:px-6 tw:py-5">
++      <UAlert
++        v-if="group.has_left"
++        color="neutral"
++        variant="subtle"
++        icon="i-lucide-info"
++        :title="V2_TEXT.LEFT_GROUP_NOTE"
++      />
++
++      <section>
++        <h3 class="tw:mb-1 tw:text-base tw:font-bold tw:text-slate-900">
++          {{ V2_TEXT.DETAIL_FEATURES }}
++        </h3>
++        <ul class="tw:m-0 tw:list-none tw:p-0">
++          <li
++            v-for="item in switches"
++            :key="item.key"
++            class="tw:border-b tw:border-slate-100 tw:last:border-b-0"
++          >
++            <label
++              class="tw:mb-0 tw:flex tw:cursor-pointer tw:items-center tw:justify-between tw:gap-4 tw:py-3"
++            >
++              <span class="tw:min-w-0">
++                <span class="tw:block tw:text-base tw:text-slate-900">{{ item.label }}</span>
++                <span class="tw:block tw:text-sm tw:text-slate-600">{{ item.description }}</span>
++              </span>
++              <USwitch
++                :model-value="item.isOn"
++                color="info"
++                size="lg"
++                :aria-label="item.ariaLabel"
++                :disabled="isLocked"
++                @update:model-value="toggle(item.key, Boolean($event))"
++              />
++            </label>
++          </li>
++        </ul>
++      </section>
++
++      <AnimatePresence :initial="false">
++        <motion.div
++          v-if="isTranslating"
++          v-bind="MOTION.REVEAL"
++          class="tw:flex tw:flex-col tw:gap-6 tw:overflow-hidden"
++        >
++          <section>
++            <h3 class="tw:mb-1 tw:text-base tw:font-bold tw:text-slate-900">
++              {{ V2_TEXT.DETAIL_LANGUAGES }}
++            </h3>
++            <p class="tw:mb-3 tw:text-sm tw:text-slate-600">{{ V2_TEXT.DETAIL_LANGUAGES_HINT }}</p>
++            <div class="tw:flex tw:flex-wrap tw:gap-2">
++              <UButton
++                v-for="language in languages"
++                :key="language.code"
++                size="lg"
++                :color="language.isOn ? 'info' : 'neutral'"
++                :variant="language.isOn ? 'soft' : 'outline'"
++                :icon="language.isOn ? 'i-lucide-check' : 'i-lucide-plus'"
++                :aria-pressed="language.isOn"
++                :disabled="language.isDisabled"
++                :title="
++                  language.isDisabled && language.isOn ? GROUP_TEXT.LAST_LANGUAGE_HINT : undefined
++                "
++                @click="toggleLanguage(language.code, language.isOn)"
++              >
++                {{ language.name }}
++              </UButton>
++            </div>
++          </section>
++
++          <section>
++            <h3 class="tw:mb-3 tw:text-base tw:font-bold tw:text-slate-900">
++              {{ V2_TEXT.DETAIL_PRIVACY }}
++            </h3>
++            <URadioGroup
++              v-model="privacyMode"
++              :items="privacyItems"
++              variant="card"
++              color="info"
++              :aria-label="V2_TEXT.DETAIL_PRIVACY"
++              :disabled="group.has_left"
++              :ui="RADIO_UI"
++            />
++            <AnimatePresence :initial="false">
++              <motion.div
++                v-if="privacyMode === PRIVACY_MODE.SOME"
++                v-bind="MOTION.REVEAL"
++                class="tw:overflow-hidden"
++              >
++                <p class="tw:mt-4 tw:mb-2 tw:text-sm tw:font-medium tw:text-slate-700">
++                  {{ V2_TEXT.DETAIL_PRIVACY_PEOPLE }}
++                </p>
++                <ul class="tw:m-0 tw:list-none tw:rounded-lg tw:border tw:border-slate-200 tw:p-0">
++                  <li
++                    v-for="speaker in speakers"
++                    :key="speaker.id"
++                    class="tw:flex tw:items-center tw:justify-between tw:gap-3 tw:border-b tw:border-slate-100 tw:px-4 tw:py-2.5 tw:last:border-b-0 tw:even:bg-slate-50"
++                  >
++                    <UCheckbox
++                      :model-value="speaker.isExcluded"
++                      :label="speaker.name"
++                      color="info"
++                      size="lg"
++                      :ui="{ label: 'tw:text-base tw:text-slate-900' }"
++                      @update:model-value="toggleSpeaker(speaker.id, Boolean($event))"
++                    />
++                    <span class="tw:text-sm tw:tabular-nums tw:text-slate-500">
++                      {{ speaker.lastSpokeText }}
++                    </span>
++                  </li>
++                </ul>
++              </motion.div>
++            </AnimatePresence>
++            <p
++              class="tw:mt-3 tw:mb-0 tw:inline-flex tw:items-center tw:gap-1.5 tw:text-sm tw:text-amber-800"
++            >
++              {{ V2_TEXT.DETAIL_PRIVACY_NOTE }}
++            </p>
++          </section>
++        </motion.div>
++      </AnimatePresence>
++    </div>
++  </motion.section>
++</template>
+diff --git a/src/views/field-issue-line/prototype/V2TranslateTab.vue b/src/views/field-issue-line/prototype/V2TranslateTab.vue
+new file mode 100644
+index 0000000..58ec1d6
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/V2TranslateTab.vue
+@@ -0,0 +1,53 @@
++<script setup lang="ts">
++//! PROTOTYPE：群組翻譯分頁，用分段切換三塊，不再一路往下排
++import UTabs from "@nuxt/ui/components/Tabs.vue";
++import { computed } from "vue";
++
++import GlossarySection from "../components/GlossarySection.vue";
++import TranslatorsSection from "../components/TranslatorsSection.vue";
++import {
++  TRANSLATE_VIEW,
++  TRANSLATE_VIEW_LABEL,
++  TRANSLATE_VIEW_ORDER,
++  type TranslateView,
++  urlParams,
++} from "./lib";
++import V2TranslationLogs from "./V2TranslationLogs.vue";
++
++const VIEW_UI = {
++  root: "tw:w-fit",
++  list: "tw:bg-white tw:ring-1 tw:ring-slate-300",
++  trigger: "tw:px-4 tw:py-1.5 tw:text-base tw:data-[state=inactive]:text-slate-600",
++};
++
++const viewItems = TRANSLATE_VIEW_ORDER.map((value) => ({
++  value,
++  label: TRANSLATE_VIEW_LABEL[value],
++}));
++
++const view = computed<string | number>({
++  get: () =>
++    (TRANSLATE_VIEW_ORDER as readonly string[]).includes(urlParams.view)
++      ? urlParams.view
++      : TRANSLATE_VIEW.LOGS,
++  set: (value) => {
++    urlParams.view = String(value as TranslateView);
++  },
++});
++</script>
++
++<template>
++  <div class="tw:flex tw:flex-col tw:gap-4">
++    <UTabs
++      v-model="view"
++      :items="viewItems"
++      :content="false"
++      variant="pill"
++      color="neutral"
++      :ui="VIEW_UI"
++    />
++    <V2TranslationLogs v-if="view === TRANSLATE_VIEW.LOGS" />
++    <GlossarySection v-else-if="view === TRANSLATE_VIEW.GLOSSARY" />
++    <TranslatorsSection v-else />
++  </div>
++</template>
+diff --git a/src/views/field-issue-line/prototype/V2TranslationLogs.vue b/src/views/field-issue-line/prototype/V2TranslationLogs.vue
+new file mode 100644
+index 0000000..544a133
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/V2TranslationLogs.vue
+@@ -0,0 +1,269 @@
++<script setup lang="ts">
++//! PROTOTYPE：最近翻譯改成精簡列表＋發話人欄；發話人是假的，不記錄的那筆照群組面板的設定即時變化
++import UPagination from "@nuxt/ui/components/Pagination.vue";
++import { AnimatePresence, motion } from "motion-v";
++import { computed, ref } from "vue";
++
++import { useLineGroupsQuery } from "../composables/useLineQueries";
++import { useTranslationLogsQuery } from "../composables/useTranslationLogs";
++import {
++  PAGE_TEXT,
++  TRANSLATION_LOG_PER_PAGE,
++  TRANSLATION_LOG_STATUS,
++  TRANSLATION_LOG_STATUS_ORDER,
++  TRANSLATION_LOG_STATUS_STYLE,
++  TRANSLATION_LOG_TEXT,
++  type TranslationLogStatus,
++} from "../lib/constants";
++import { toTranslationLogRows } from "../lib/translationLogs";
++import type { TranslationLogFilters } from "../lib/types";
++import { fakeSenderOf, isRecorded, MOTION, usePrototypePrivacy, V2_TEXT } from "./lib";
++
++import ILucideCheck from "~icons/lucide/check";
++import ILucideChevronDown from "~icons/lucide/chevron-down";
++import ILucideCircleX from "~icons/lucide/circle-x";
++import ILucideEyeOff from "~icons/lucide/eye-off";
++import ILucideMinus from "~icons/lucide/minus";
++
++const FIRST_PAGE = 1;
++const ALL_VALUE = "";
++
++const STATUS_ICON = {
++  [TRANSLATION_LOG_STATUS.FAILED]: ILucideCircleX,
++  [TRANSLATION_LOG_STATUS.TRANSLATED]: ILucideCheck,
++  [TRANSLATION_LOG_STATUS.SKIPPED]: ILucideMinus,
++} as const;
++
++const groupsQuery = useLineGroupsQuery();
++const { privacyOf } = usePrototypePrivacy();
++
++const filters = ref<TranslationLogFilters>({ lineGroupId: null, status: null, page: FIRST_PAGE });
++const expandedIds = ref<number[]>([]);
++
++const query = useTranslationLogsQuery(filters);
++
++const groupOptions = computed(() =>
++  (groupsQuery.data.value ?? []).map((group) => ({
++    value: String(group.id),
++    label: group.custom_name || group.line_name || String(group.group_id),
++  }))
++);
++const statusOptions = [
++  { value: null, label: V2_TEXT.ALL_STATUS },
++  ...TRANSLATION_LOG_STATUS_ORDER.map((status) => ({
++    value: status,
++    label: TRANSLATION_LOG_STATUS_STYLE[status].label,
++  })),
++];
++const logs = computed(() => query.data.value?.data ?? []);
++const rows = computed(() =>
++  toTranslationLogRows(logs.value).map((row, index) => {
++    const log = logs.value[index];
++    const sender = fakeSenderOf(log.line_group_id, log.id);
++    const isHidden = !isRecorded(privacyOf(log.line_group_id), sender.id);
++    return {
++      ...row,
++      status: log.status,
++      isFailed: log.status === TRANSLATION_LOG_STATUS.FAILED,
++      isHidden,
++      senderText: isHidden ? V2_TEXT.NOT_RECORDED : sender.name,
++      failureReason: log.failure_reason,
++      retryCount: log.retry_count,
++      isExpanded: expandedIds.value.includes(row.id),
++    };
++  })
++);
++const total = computed(() => query.data.value?.meta.total ?? 0);
++const hasManyPages = computed(() => (query.data.value?.meta.last_page ?? FIRST_PAGE) > FIRST_PAGE);
++const groupValue = computed(() =>
++  filters.value.lineGroupId === null ? ALL_VALUE : String(filters.value.lineGroupId)
++);
++const page = computed({
++  get: () => filters.value.page,
++  set: (value: number) => {
++    filters.value = { ...filters.value, page: value };
++  },
++});
++
++function onGroupChange(event: Event) {
++  const value = (event.target as HTMLSelectElement).value;
++  filters.value = {
++    ...filters.value,
++    lineGroupId: value === ALL_VALUE ? null : Number(value),
++    page: FIRST_PAGE,
++  };
++}
++
++function chooseStatus(status: TranslationLogStatus | null) {
++  filters.value = { ...filters.value, status, page: FIRST_PAGE };
++}
++
++function toggleDetail(id: number) {
++  expandedIds.value = expandedIds.value.includes(id)
++    ? expandedIds.value.filter((expandedId) => expandedId !== id)
++    : [...expandedIds.value, id];
++}
++</script>
++
++<template>
++  <section :aria-label="TRANSLATION_LOG_TEXT.TITLE" class="tw:flex tw:flex-col tw:gap-3">
++    <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-x-5 tw:gap-y-3">
++      <select
++        :value="groupValue"
++        :aria-label="TRANSLATION_LOG_TEXT.FILTER_GROUP"
++        class="tw:cursor-pointer tw:border-0 tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-blue-600 tw:h-10 tw:min-w-[13rem] tw:rounded-full tw:border-0 tw:bg-white tw:px-4 tw:text-base tw:text-slate-900 tw:ring-1 tw:ring-slate-300"
++        @change="onGroupChange"
++      >
++        <option :value="ALL_VALUE">全部群組</option>
++        <option v-for="option in groupOptions" :key="option.value" :value="option.value">
++          {{ option.label }}
++        </option>
++      </select>
++      <div role="group" :aria-label="TRANSLATION_LOG_TEXT.FILTER_STATUS" class="tw:flex tw:gap-1">
++        <button
++          v-for="option in statusOptions"
++          :key="option.label"
++          type="button"
++          :aria-pressed="filters.status === option.value"
++          class="tw:cursor-pointer tw:border-0 tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-blue-600 tw:rounded-full tw:px-3.5 tw:py-1.5 tw:text-base tw:transition-colors tw:duration-200"
++          :class="
++            filters.status === option.value
++              ? 'tw:bg-slate-800 tw:text-white'
++              : 'tw:bg-transparent tw:text-slate-600 tw:hover:bg-white'
++          "
++          @click="chooseStatus(option.value)"
++        >
++          {{ option.label }}
++        </button>
++      </div>
++      <span class="tw:ml-auto tw:text-sm tw:text-slate-600">
++        {{ TRANSLATION_LOG_TEXT.TOTAL(total) }}・{{ TRANSLATION_LOG_TEXT.SUBTITLE.split("；")[1] }}
++      </span>
++    </div>
++
++    <p v-if="query.isLoading.value" class="tw:mb-0 tw:text-base tw:text-slate-600">
++      {{ PAGE_TEXT.LOADING }}
++    </p>
++    <p v-else-if="query.isError.value" class="tw:mb-0 tw:text-base tw:text-red-700">
++      {{ TRANSLATION_LOG_TEXT.LOAD_FAILED }}
++    </p>
++    <p v-else-if="rows.length === 0" class="tw:mb-0 tw:text-base tw:text-slate-600">
++      {{ TRANSLATION_LOG_TEXT.EMPTY_FILTERED }}
++    </p>
++    <ul
++      v-else
++      class="tw:m-0 tw:list-none tw:overflow-hidden tw:rounded-xl tw:bg-white tw:p-0 tw:border tw:border-slate-300"
++    >
++      <li
++        class="tw:hidden tw:grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1fr)_4.5rem_5.5rem_1.25rem] tw:gap-x-4 tw:border-b tw:border-slate-200 tw:bg-slate-50 tw:px-5 tw:py-2 tw:text-sm tw:text-slate-600 tw:md:grid"
++        aria-hidden="true"
++      >
++        <span>{{ TRANSLATION_LOG_TEXT.COLUMN_TIME }}</span>
++        <span>{{ TRANSLATION_LOG_TEXT.COLUMN_GROUP }}</span>
++        <span>{{ V2_TEXT.SENDER }}</span>
++        <span class="tw:text-right">{{ TRANSLATION_LOG_TEXT.COLUMN_DURATION }}</span>
++        <span>{{ TRANSLATION_LOG_TEXT.COLUMN_STATUS }}</span>
++        <span />
++      </li>
++      <li
++        v-for="row in rows"
++        :key="row.id"
++        class="tw:border-b tw:border-slate-200 tw:last:border-b-0"
++        :class="row.isFailed ? 'tw:bg-red-50/60' : ''"
++      >
++        <button
++          type="button"
++          class="tw:cursor-pointer tw:border-0 tw:focus-visible:outline-2 tw:focus-visible:-outline-offset-2 tw:focus-visible:outline-blue-600 tw:grid tw:w-full tw:grid-cols-[minmax(0,1fr)_auto] tw:items-center tw:gap-x-4 tw:gap-y-1 tw:px-5 tw:py-3 tw:bg-transparent tw:text-left tw:text-base tw:transition-colors tw:duration-200 tw:hover:bg-slate-50 tw:md:grid-cols-[8.5rem_minmax(0,1.3fr)_minmax(0,1fr)_4.5rem_5.5rem_1.25rem]"
++          :aria-expanded="row.isExpanded"
++          :aria-label="row.detailLabel"
++          @click="toggleDetail(row.id)"
++        >
++          <span class="tw:tabular-nums tw:text-slate-600">{{ row.timeText }}</span>
++          <span class="tw:truncate">{{ row.groupText }}</span>
++          <span
++            class="tw:inline-flex tw:items-center tw:gap-1.5 tw:truncate"
++            :class="row.isHidden ? 'tw:text-slate-500' : ''"
++          >
++            <ILucideEyeOff v-if="row.isHidden" class="tw:size-4 tw:shrink-0" aria-hidden="true" />
++            {{ row.senderText }}
++          </span>
++          <span class="tw:text-right tw:tabular-nums tw:text-slate-600">{{
++            row.durationText
++          }}</span>
++          <span
++            class="tw:inline-flex tw:w-fit tw:items-center tw:gap-1 tw:text-base"
++            :class="
++              row.isFailed
++                ? 'tw:rounded-full tw:bg-red-50 tw:px-2.5 tw:py-0.5 tw:font-medium tw:text-red-700'
++                : 'tw:text-slate-500'
++            "
++          >
++            <component :is="STATUS_ICON[row.status]" class="tw:size-4" aria-hidden="true" />
++            {{ row.statusLabel }}
++          </span>
++          <ILucideChevronDown
++            class="tw:size-5 tw:text-slate-500 tw:transition-transform tw:duration-300 tw:motion-reduce:transition-none"
++            :class="row.isExpanded ? 'tw:rotate-180' : ''"
++            aria-hidden="true"
++          />
++        </button>
++        <AnimatePresence :initial="false">
++          <motion.div v-if="row.isExpanded" v-bind="MOTION.REVEAL" class="tw:overflow-hidden">
++            <div class="tw:px-5 tw:pt-1 tw:pb-4">
++              <p
++                v-if="row.isFailed && row.failureReason"
++                class="tw:mb-3 tw:text-base tw:text-red-700"
++              >
++                {{ V2_TEXT.FAILURE_REASON }}：{{ row.failureReason }}
++                <span v-if="row.retryCount > 0" class="tw:text-slate-600">
++                  ・{{ V2_TEXT.RETRIED(row.retryCount) }}
++                </span>
++              </p>
++              <p
++                v-if="row.isHidden"
++                class="tw:mb-0 tw:inline-flex tw:items-center tw:gap-2 tw:rounded-xl tw:bg-slate-50 tw:px-4 tw:py-3 tw:text-base tw:text-slate-600"
++              >
++                <ILucideEyeOff class="tw:size-4" aria-hidden="true" />
++                {{ V2_TEXT.NOT_RECORDED_DETAIL }}
++              </p>
++              <dl v-else class="tw:mb-0 tw:grid tw:gap-3 tw:md:grid-cols-2">
++                <div class="tw:rounded-xl tw:bg-slate-50 tw:px-4 tw:py-3">
++                  <dt class="tw:mb-1 tw:text-sm tw:text-slate-600">
++                    {{ TRANSLATION_LOG_TEXT.ORIGINAL }}
++                  </dt>
++                  <dd
++                    class="tw:mb-0 tw:whitespace-pre-line"
++                    :class="row.isPurged ? 'tw:text-slate-500' : ''"
++                  >
++                    {{ row.originalText }}
++                  </dd>
++                </div>
++                <div class="tw:rounded-xl tw:bg-slate-50 tw:px-4 tw:py-3">
++                  <dt class="tw:mb-1 tw:text-sm tw:text-slate-600">
++                    {{ TRANSLATION_LOG_TEXT.TRANSLATED }}
++                  </dt>
++                  <dd
++                    class="tw:mb-0 tw:whitespace-pre-line"
++                    :class="row.isPurged ? 'tw:text-slate-500' : ''"
++                  >
++                    {{ row.translatedText }}
++                  </dd>
++                </div>
++              </dl>
++            </div>
++          </motion.div>
++        </AnimatePresence>
++      </li>
++    </ul>
++
++    <div v-if="hasManyPages" class="tw:flex tw:justify-center">
++      <UPagination
++        v-model:page="page"
++        :total="total"
++        :items-per-page="TRANSLATION_LOG_PER_PAGE"
++        active-color="neutral"
++        show-edges
++      />
++    </div>
++  </section>
++</template>
+diff --git a/src/views/field-issue-line/prototype/lib.ts b/src/views/field-issue-line/prototype/lib.ts
+new file mode 100644
+index 0000000..0112d8d
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/lib.ts
+@@ -0,0 +1,185 @@
++//! PROTOTYPE（丟棄用）：LINE 維護頁新版原型，網址加 ?layout=v2 切換。定案後重寫進正式程式，這個資料夾整包刪掉。
++//* 「翻譯內容要不要留下」與發話人都還沒有後端：資料是假的、設定只存在記憶體，重新整理就回預設。
++import { useUrlSearchParams } from "@vueuse/core";
++import { ref } from "vue";
++
++//* 網址參數共用一份：多份各自寫回網址會互相蓋掉
++export const urlParams = useUrlSearchParams<Record<string, string>>("history");
++
++export const LAYOUT = { V1: "v1", A: "a", B: "b", C: "c", D: "d" } as const;
++export type Layout = (typeof LAYOUT)[keyof typeof LAYOUT];
++export type Variant = Exclude<Layout, typeof LAYOUT.V1>;
++export const LAYOUT_ORDER: readonly Layout[] = [LAYOUT.V1, LAYOUT.A, LAYOUT.B, LAYOUT.C, LAYOUT.D];
++export const LAYOUT_LABEL: Record<Layout, string> = {
++  [LAYOUT.V1]: "舊版（一頁到底）",
++  [LAYOUT.A]: "A 左清單右設定",
++  [LAYOUT.B]: "B 表格＋點開展開",
++  [LAYOUT.C]: "C 卡片全攤開",
++  [LAYOUT.D]: "D 左清單＋精簡卡片",
++};
++//* 舊網址 ?layout=v2 當成 A
++export const LAYOUT_ALIAS: Record<string, Layout> = { v2: LAYOUT.A };
++
++export const TAB = {
++  GROUPS: "groups",
++  TRANSLATE: "translate",
++  REPORTS: "reports",
++  CONNECTION: "connection",
++} as const;
++export type Tab = (typeof TAB)[keyof typeof TAB];
++export const TAB_ORDER: readonly Tab[] = [TAB.GROUPS, TAB.TRANSLATE, TAB.REPORTS, TAB.CONNECTION];
++export const TAB_LABEL: Record<Tab, string> = {
++  [TAB.GROUPS]: "群組",
++  [TAB.TRANSLATE]: "群組翻譯",
++  [TAB.REPORTS]: "問題回報",
++  [TAB.CONNECTION]: "連線設定",
++};
++
++export const TRANSLATE_VIEW = {
++  LOGS: "logs",
++  GLOSSARY: "glossary",
++  TRANSLATORS: "translators",
++} as const;
++export type TranslateView = (typeof TRANSLATE_VIEW)[keyof typeof TRANSLATE_VIEW];
++export const TRANSLATE_VIEW_ORDER: readonly TranslateView[] = [
++  TRANSLATE_VIEW.LOGS,
++  TRANSLATE_VIEW.GLOSSARY,
++  TRANSLATE_VIEW.TRANSLATORS,
++];
++export const TRANSLATE_VIEW_LABEL: Record<TranslateView, string> = {
++  [TRANSLATE_VIEW.LOGS]: "最近翻譯",
++  [TRANSLATE_VIEW.GLOSSARY]: "詞彙表",
++  [TRANSLATE_VIEW.TRANSLATORS]: "翻譯服務",
++};
++
++export const PRIVACY_MODE = { KEEP: "keep", NONE: "none", SOME: "some" } as const;
++export type PrivacyMode = (typeof PRIVACY_MODE)[keyof typeof PRIVACY_MODE];
++export const PRIVACY_MODE_ORDER: readonly PrivacyMode[] = [
++  PRIVACY_MODE.KEEP,
++  PRIVACY_MODE.NONE,
++  PRIVACY_MODE.SOME,
++];
++export const PRIVACY_MODE_TEXT: Record<PrivacyMode, { label: string; hint: string }> = {
++  [PRIVACY_MODE.KEEP]: { label: "都留", hint: "原文與譯文留 30 天，方便查翻得對不對" },
++  [PRIVACY_MODE.NONE]: {
++    label: "這群都不留",
++    hint: "照樣翻譯，只記時間與成功失敗，不記內容和發話人",
++  },
++  [PRIVACY_MODE.SOME]: {
++    label: "只有勾的人不留",
++    hint: "勾到的人講的話不記內容；認不出是誰的也不記",
++  },
++};
++
++export const V2_TEXT = {
++  TITLE: "LINE 維護",
++  INTRO: "小助手在哪些群組、做哪些事，翻譯與問題回報的設定都在這裡；改完下一則就生效。",
++  GROUP_COUNT: (count: number) => `${count} 個群組`,
++  OPEN_GROUP: (name: string) => `打開 ${name} 的設定`,
++  DETAIL_FEATURES: "小助手在這群做什麼",
++  DETAIL_LANGUAGES: "翻成哪些語言",
++  DETAIL_LANGUAGES_HINT: "至少留一種；群組裡打的語言不會再翻一次",
++  DETAIL_PRIVACY: "翻譯內容要不要留下",
++  DETAIL_PRIVACY_PEOPLE: "最近在這群講過話的人",
++  DETAIL_PRIVACY_NOTE: "原型：這一區只存在畫面上，還不會儲存",
++  LAST_SPOKE: (date: string) => `最後講話 ${date}`,
++  PRIVACY_BADGE_NONE: "不留內容",
++  PRIVACY_BADGE_SOME: (count: number) => `${count} 人不留`,
++  LANGUAGE_COUNT: (count: number) => `翻譯 ${count} 語`,
++  NOTHING_ON: "都沒開",
++  SHORT_TRANSLATE: "翻譯",
++  SHORT_CONTENT: "內容",
++  SHORT_LANGUAGES: "語言",
++  RECEIVING: "收",
++  CONTENT_KEPT: "都留",
++  LEFT_GROUP_NOTE: "小助手已離開這群，設定不能改",
++  COST_LINE: (label: string, cost: number, count: number) =>
++    `推一則${label}用 ${cost} 則額度（${count} 群）`,
++  NO_RECEIVER: (label: string) => `沒有群組在收${label}`,
++  SENDER: "發話人",
++  NOT_RECORDED: "不記錄",
++  NOT_RECORDED_DETAIL: "這則設定為不記錄，沒有留下內容與發話人。",
++  FAILURE_REASON: "失敗原因",
++  RETRIED: (count: number) => `重試 ${count} 次`,
++  ALL_STATUS: "全部",
++} as const;
++
++//* 列表上的功能小標，只列有開的
++export const SWITCH_CHIP_LABEL = {
++  receives_reports: "問題回報",
++  receives_broadcasts: "廣播",
++} as const;
++
++export interface FakeSpeaker {
++  id: string;
++  name: string;
++  lastSpokeText: string;
++}
++
++//* 假的發話人：LINE 沒有免費的群組成員 API，正式版會從「有人講話的訊息」記下名字與最後講話時間
++const SPEAKER_POOL: readonly Omit<FakeSpeaker, "id">[] = [
++  { name: "王小明", lastSpokeText: "11/26 14:25" },
++  { name: "Nguyễn Văn An", lastSpokeText: "11/26 14:21" },
++  { name: "陳美玲", lastSpokeText: "11/26 13:56" },
++  { name: "Siti Rahma", lastSpokeText: "11/26 13:40" },
++  { name: "林組長", lastSpokeText: "11/25 17:02" },
++  { name: "Somchai", lastSpokeText: "11/24 08:15" },
++];
++const SPEAKERS_PER_GROUP = 4;
++
++export function fakeSpeakers(groupId: number): FakeSpeaker[] {
++  return Array.from({ length: SPEAKERS_PER_GROUP }, (_, index) => {
++    const speaker = SPEAKER_POOL[(groupId + index) % SPEAKER_POOL.length];
++    return { id: `${groupId}-${speaker.name}`, ...speaker };
++  });
++}
++
++export interface GroupPrivacy {
++  mode: PrivacyMode;
++  excludedIds: string[];
++}
++
++const DEFAULT_PRIVACY: GroupPrivacy = { mode: PRIVACY_MODE.KEEP, excludedIds: [] };
++
++//* 原型共用的記憶體狀態：群組面板改了，最近翻譯馬上看得到效果
++const privacyByGroup = ref<Record<number, GroupPrivacy>>({});
++
++export function usePrototypePrivacy() {
++  function privacyOf(groupId: number): GroupPrivacy {
++    return privacyByGroup.value[groupId] ?? DEFAULT_PRIVACY;
++  }
++  function setPrivacy(groupId: number, privacy: GroupPrivacy) {
++    privacyByGroup.value = { ...privacyByGroup.value, [groupId]: privacy };
++  }
++  return { privacyOf, setPrivacy };
++}
++
++export function isRecorded(privacy: GroupPrivacy, speakerId: string): boolean {
++  if (privacy.mode === PRIVACY_MODE.NONE) return false;
++  if (privacy.mode === PRIVACY_MODE.SOME) return !privacy.excludedIds.includes(speakerId);
++  return true;
++}
++
++/** 假的：依紀錄編號挑一位這群的發話人 */
++export function fakeSenderOf(groupId: number, logId: number): FakeSpeaker {
++  const speakers = fakeSpeakers(groupId);
++  return speakers[logId % speakers.length];
++}
++
++//* 動態：一個主要動作配一個動畫，其餘不動
++export const MOTION = {
++  //* 換群組時右側設定淡入，告訴眼睛「這裡換了一群」
++  FADE_SWAP: {
++    initial: { opacity: 0, y: 4 },
++    animate: { opacity: 1, y: 0 },
++    exit: { opacity: 0, transition: { duration: 0.1, ease: "easeIn" } },
++    transition: { duration: 0.18, ease: "easeOut" },
++  },
++  //* 選了「只有勾的人不留」才展開人名、展開原文：高度跟著長出來
++  REVEAL: {
++    initial: { height: 0, opacity: 0 },
++    animate: { height: "auto", opacity: 1 },
++    exit: { height: 0, opacity: 0, transition: { duration: 0.15, ease: "easeIn" } },
++    transition: { duration: 0.22, ease: "easeOut" },
++  },
++} as const;
+diff --git a/src/views/field-issue-line/prototype/useGroupRows.ts b/src/views/field-issue-line/prototype/useGroupRows.ts
+new file mode 100644
+index 0000000..054fe80
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/useGroupRows.ts
+@@ -0,0 +1,77 @@
++//! PROTOTYPE：A／B／C 三版共用的群組清單資料（每群的功能摘要、不留內容標記、額度說明）
++import { useToast } from "@nuxt/ui/composables";
++import { computed, ref } from "vue";
++
++import { useSyncLineGroupsMutation } from "../composables/useLineMutations";
++import { useLineGroupsQuery } from "../composables/useLineQueries";
++import { GROUP_SWITCH_LABEL, GROUP_TEXT } from "../lib/constants";
++import {
++  countLeftGroups,
++  receiverSummaries,
++  serverMessage,
++  toGroupRows,
++} from "../lib/lineMaintenance";
++import { PRIVACY_MODE, SWITCH_CHIP_LABEL, usePrototypePrivacy, V2_TEXT } from "./lib";
++
++export function useGroupRows() {
++  const query = useLineGroupsQuery();
++  const syncMutation = useSyncLineGroupsMutation();
++  const toast = useToast();
++  const { privacyOf } = usePrototypePrivacy();
++
++  const isLeftShown = ref(false);
++
++  const groups = computed(() => query.data.value ?? []);
++  const leftCount = computed(() => countLeftGroups(groups.value));
++  const rows = computed(() =>
++    toGroupRows(groups.value, isLeftShown.value).map((group) => {
++      const privacy = privacyOf(group.id);
++      const features = [
++        group.receives_reports ? SWITCH_CHIP_LABEL.receives_reports : null,
++        group.receives_broadcasts ? SWITCH_CHIP_LABEL.receives_broadcasts : null,
++        group.translates_messages
++          ? V2_TEXT.LANGUAGE_COUNT(group.translation_languages.length)
++          : null,
++      ].filter((feature): feature is string => feature !== null);
++      const privacyText = {
++        [PRIVACY_MODE.KEEP]: null,
++        [PRIVACY_MODE.NONE]: V2_TEXT.PRIVACY_BADGE_NONE,
++        [PRIVACY_MODE.SOME]: V2_TEXT.PRIVACY_BADGE_SOME(privacy.excludedIds.length),
++      }[privacy.mode];
++      return {
++        ...group,
++        features,
++        featureText: group.has_left
++          ? GROUP_TEXT.LEFT_BADGE
++          : features.join("・") || V2_TEXT.NOTHING_ON,
++        privacyText,
++      };
++    })
++  );
++  const costLines = computed(() =>
++    receiverSummaries(groups.value)
++      .filter((summary) => summary.usesQuota)
++      .map((summary) => {
++        const label = GROUP_SWITCH_LABEL[summary.key].replace("收", "");
++        return {
++          key: summary.key,
++          isEmpty: summary.count === 0,
++          text:
++            summary.count === 0
++              ? V2_TEXT.NO_RECEIVER(label)
++              : V2_TEXT.COST_LINE(label, summary.cost, summary.count),
++        };
++      })
++  );
++
++  async function sync() {
++    try {
++      await syncMutation.mutateAsync();
++      toast.add({ color: "success", title: GROUP_TEXT.SYNCED });
++    } catch (error) {
++      toast.add({ color: "error", title: serverMessage(error, GROUP_TEXT.SYNC_FAILED) });
++    }
++  }
++
++  return { query, syncMutation, isLeftShown, leftCount, rows, costLines, sync };
++}
+diff --git a/src/views/field-issue-line/prototype/useGroupSettings.ts b/src/views/field-issue-line/prototype/useGroupSettings.ts
+new file mode 100644
+index 0000000..3981aa7
+--- /dev/null
++++ b/src/views/field-issue-line/prototype/useGroupSettings.ts
+@@ -0,0 +1,146 @@
++//! PROTOTYPE：A／B／C 三版共用的單一群組設定邏輯。開關、語言、改名接真的 API；不留內容只存在記憶體
++import { useToast } from "@nuxt/ui/composables";
++import { computed, ref } from "vue";
++
++import { useUpdateLineGroupMutation } from "../composables/useLineMutations";
++import {
++  GROUP_SWITCH,
++  GROUP_SWITCH_DESCRIPTION,
++  GROUP_SWITCH_LABEL,
++  GROUP_SWITCH_ORDER,
++  GROUP_TEXT,
++  type GroupSwitch,
++  TRANSLATION_LANGUAGE_LABEL,
++  TRANSLATION_LANGUAGE_ORDER,
++  type TranslationLanguage,
++} from "../lib/constants";
++import { serverMessage, toggleTranslationLanguage } from "../lib/lineMaintenance";
++import type { LineGroupPayload, LineGroupRow } from "../lib/types";
++import {
++  fakeSpeakers,
++  PRIVACY_MODE_ORDER,
++  PRIVACY_MODE_TEXT,
++  type PrivacyMode,
++  usePrototypePrivacy,
++  V2_TEXT,
++} from "./lib";
++
++export function useGroupSettings(group: () => LineGroupRow) {
++  const mutation = useUpdateLineGroupMutation();
++  const toast = useToast();
++  const { privacyOf, setPrivacy } = usePrototypePrivacy();
++
++  const isRenaming = ref(false);
++  const nameDraft = ref("");
++
++  const isSaving = computed(() => mutation.isPending.value);
++  const isLocked = computed(() => isSaving.value || group().has_left);
++  const isTranslating = computed(() => group()[GROUP_SWITCH.TRANSLATION]);
++  const switches = computed(() =>
++    GROUP_SWITCH_ORDER.map((key) => ({
++      key,
++      label: GROUP_SWITCH_LABEL[key],
++      description: GROUP_SWITCH_DESCRIPTION[key],
++      isOn: group()[key],
++      ariaLabel: GROUP_TEXT.SWITCH_LABEL(group().displayName, GROUP_SWITCH_LABEL[key]),
++    }))
++  );
++  const languages = computed(() => {
++    const chosen = group().translation_languages;
++    return TRANSLATION_LANGUAGE_ORDER.map((code) => {
++      const isOn = chosen.includes(code);
++      return {
++        code,
++        name: TRANSLATION_LANGUAGE_LABEL[code].name,
++        isOn,
++        //* 後端要求至少一種：剩最後一種時不給取消
++        isDisabled: isLocked.value || (isOn && chosen.length === 1),
++      };
++    });
++  });
++  const privacy = computed(() => privacyOf(group().id));
++  const privacyItems = PRIVACY_MODE_ORDER.map((mode) => ({
++    value: mode,
++    label: PRIVACY_MODE_TEXT[mode].label,
++    description: PRIVACY_MODE_TEXT[mode].hint,
++  }));
++  const privacyMode = computed({
++    get: () => privacy.value.mode,
++    set: (mode: PrivacyMode) => setPrivacy(group().id, { ...privacy.value, mode }),
++  });
++  const speakers = computed(() =>
++    fakeSpeakers(group().id).map((speaker) => ({
++      ...speaker,
++      isExcluded: privacy.value.excludedIds.includes(speaker.id),
++      lastSpokeText: V2_TEXT.LAST_SPOKE(speaker.lastSpokeText),
++    }))
++  );
++  const subtitle = computed(() =>
++    [
++      group().memberCountText,
++      group().lineNameHint ? GROUP_TEXT.LINE_NAME_HINT(group().lineNameHint ?? "") : null,
++    ]
++      .filter(Boolean)
++      .join("・")
++  );
++
++  async function save(payload: LineGroupPayload): Promise<boolean> {
++    try {
++      await mutation.mutateAsync({ id: group().id, payload });
++      return true;
++    } catch (error) {
++      toast.add({ color: "error", title: serverMessage(error, GROUP_TEXT.SAVE_FAILED) });
++      return false;
++    }
++  }
++
++  function toggle(key: GroupSwitch, isOn: boolean) {
++    save({ [key]: isOn });
++  }
++
++  function toggleLanguage(code: TranslationLanguage, isOn: boolean) {
++    save({
++      translation_languages: toggleTranslationLanguage(group().translation_languages, code, !isOn),
++    });
++  }
++
++  function toggleSpeaker(id: string, isExcluded: boolean) {
++    const { excludedIds } = privacy.value;
++    setPrivacy(group().id, {
++      ...privacy.value,
++      excludedIds: isExcluded
++        ? [...excludedIds, id]
++        : excludedIds.filter((excludedId) => excludedId !== id),
++    });
++  }
++
++  function startRename() {
++    nameDraft.value = group().custom_name ?? "";
++    isRenaming.value = true;
++  }
++
++  async function saveName() {
++    //* 空字串＝清掉自訂名稱，改回顯示 LINE 上的名稱
++    const isSaved = await save({ custom_name: nameDraft.value.trim() });
++    if (isSaved) isRenaming.value = false;
++  }
++
++  return {
++    isRenaming,
++    nameDraft,
++    isSaving,
++    isLocked,
++    isTranslating,
++    switches,
++    languages,
++    privacyItems,
++    privacyMode,
++    speakers,
++    subtitle,
++    toggle,
++    toggleLanguage,
++    toggleSpeaker,
++    startRename,
++    saveName,
++  };
++}
+-- 
+2.43.0
+
