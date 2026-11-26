@@ -32,6 +32,25 @@ services:
     networks:
       - devnet
 
+  # LINE 群組翻譯常駐程式（正式機用 systemd 跑，見 DEPLOY-SAFETY-HANDBOOK 第九節）。
+  # 獨立成一個服務，重跑 docker 會自動起來；只會有一份，不要再手動 docker exec 開。
+  # 改了翻譯相關程式碼要 `docker compose restart line-group-translator` 才會吃到新程式。
+  line-group-translator:
+    build:
+      context: ./laravel
+    env_file:
+      - ./laravel/.env.docker
+    volumes:
+      - ./laravel:/var/www/html
+      - laravel_vendor:/var/www/html/vendor
+    # 不走 entrypoint.sh：那裡會跑 migrate，跟 laravel-app 同時跑會搶
+    entrypoint: ["php", "artisan", "app:translate-line-groups"]
+    restart: unless-stopped
+    depends_on:
+      - laravel-app
+    networks:
+      - devnet
+
   edge-nginx:
     build:
       context: .
