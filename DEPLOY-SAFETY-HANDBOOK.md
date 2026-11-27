@@ -381,7 +381,8 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
   - 上線當下資料庫沒設過，沿用正式 `.env` 的 `MAIL_*`：正式 `.env` 是 `MAIL_MAILER=smtp` 就照舊寄（寄件人會是 EIP 系統需求那組）；不是 smtp 的話，問題回報的信全部標「未寄出」
   - 上線後到 mes `/maintain/line` 的「連線設定 → 寄信」填網管給的寄信主機、帳號、寄件信箱、寄件人名稱（例如「現場問題回報」），按「寄測試信」寄到自己信箱確認；之後下一筆回報會順手補寄先前未寄出的
   - 同一頁「測試中繼站」按一次，確認正式的中繼站網址與密碼正確
-- [ ] **問題回報網頁內錄影（#424、#425、#426）**：只有 work 前端，沒有 migration。網頁內錄影（720p、全螢幕、拉近、補光燈）**只在 https 網址才會啟用**，用 http 開會自動退回手機內建相機（照樣能錄，但檔案大很多）。上線前確認現場 PDA 開 work 的網址是 https；上線後找 1～2 支 PDA 實際錄一次
+  - **正式 `.env` 補 `FIELD_ISSUE_PUBLIC_URL=https://app.homnreen.com.tw`**（先 `grep FIELD_ISSUE_PUBLIC_URL .env` 看有沒有設過，改完 `php artisan config:clear`）。沒設會用 `APP_URL`，正式機目前是 `http://localhost`，信裡的影片連結收件人點不開
+- [ ] **問題回報網頁內錄影（#424、#425、#426）**：只有 work 前端，沒有 migration。網頁內錄影（720p、全螢幕、拉近、補光燈）**只在 https 網址才會啟用**，用 http 開會自動退回手機內建相機（照樣能錄，但檔案大很多）。正式網址 `https://app.homnreen.com.tw` 用的是公司自簽憑證（Homnreen Internal CA）：上線前拿一支現場 PDA 開 `https://app.homnreen.com.tw/work/`，看會不會跳憑證警告（會跳就要在 PDA 裝根憑證）；上線後找 1～2 支 PDA 實際錄一次，確認出現的是網頁內的全螢幕錄影畫面，不是手機內建相機
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---
