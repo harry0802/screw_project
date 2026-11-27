@@ -26,6 +26,7 @@ services:
     volumes:
       - ./laravel:/var/www/html
       - laravel_vendor:/var/www/html/vendor   # 蓋在 bind mount 之上，避免 host 端沒有 vendor/ 把 image 裡裝好的蓋掉
+      - laravel_uploads:/usr/share/nginx/app/uploads   # 問題回報的照片影片；不掛 volume 的話容器一重建就全不見，信裡的連結也跟著失效
     depends_on:
       docker-webapp-db:
         condition: service_healthy
@@ -48,6 +49,14 @@ services:
     restart: unless-stopped
     depends_on:
       - laravel-app
+    networks:
+      - devnet
+
+  # 測試環境收信箱：信都攔在這裡、不會真的寄出去，瀏覽器開 8025 看信（問題回報通知信要走 SMTP）
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
     networks:
       - devnet
 
@@ -116,4 +125,5 @@ volumes:
   laravel_vendor:
   work_dev_node_modules:
   mes_dev_node_modules:
+  laravel_uploads:
   edge_certs: # 測試環境 https 自簽憑證，留著重 build 才不用重新信任
