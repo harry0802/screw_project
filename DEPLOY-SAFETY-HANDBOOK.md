@@ -376,6 +376,12 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
   - **之後每次部署 Laravel（safe-pull 之後）都要重啟（sudo）**：`sudo systemctl restart line-group-translation`。常駐程式不會自己讀新程式碼，不重啟就一直跑舊版
   - **驗收**：在 mes `/maintain/line` 只打開一個測試群組的翻譯，用 30～50 則真實訊息（含沒有聲調的越南文、機台號碼、「停機」「當機」「叫料」「品檢」）看譯文，有錯的詞補進詞彙表；沒問題再開其他群組
   - 翻譯只用 LINE reply，不吃每月推播額度；地端模型掛掉時翻譯就停，不會改送外部服務
+- [ ] **群組翻譯後續（#417、#419 等）**：上面群組翻譯那項之後又加的 migration，跟群組翻譯一起跑：`2026_11_26_000005_create_group_translators_table`（翻譯服務清單）、`2026_11_27_000001_add_content_retention_to_field_issue_line_groups`（每群翻譯內容要不要留）、`2026_11_27_000002_create_group_translation_speakers_table`、`2026_11_27_000003_add_speaker_to_group_translation_logs`（發話人）、`2026_11_27_000004_add_content_deleted_at_to_group_translation_logs`（最近翻譯可刪內容）。**mes 與 laravel 要一起上**
+- [ ] **問題回報寄信設定改在 mes 維護（#427）**：`2026_11_27_000005_create_field_issue_mail_settings_table`（`field_issue_mail_settings`）。**mes 與 laravel 要一起上**
+  - 上線當下資料庫沒設過，沿用正式 `.env` 的 `MAIL_*`：正式 `.env` 是 `MAIL_MAILER=smtp` 就照舊寄（寄件人會是 EIP 系統需求那組）；不是 smtp 的話，問題回報的信全部標「未寄出」
+  - 上線後到 mes `/maintain/line` 的「連線設定 → 寄信」填網管給的寄信主機、帳號、寄件信箱、寄件人名稱（例如「現場問題回報」），按「寄測試信」寄到自己信箱確認；之後下一筆回報會順手補寄先前未寄出的
+  - 同一頁「測試中繼站」按一次，確認正式的中繼站網址與密碼正確
+- [ ] **問題回報網頁內錄影（#424、#425、#426）**：只有 work 前端，沒有 migration。網頁內錄影（720p、全螢幕、拉近、補光燈）**只在 https 網址才會啟用**，用 http 開會自動退回手機內建相機（照樣能錄，但檔案大很多）。上線前確認現場 PDA 開 work 的網址是 https；上線後找 1～2 支 PDA 實際錄一次
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---
