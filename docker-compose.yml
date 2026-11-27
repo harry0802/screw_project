@@ -57,6 +57,9 @@ services:
       dockerfile: nginx/Dockerfile
     ports:
       - "8081:80"
+      - "8443:443"   # https，手機測網頁內錄影用；自簽憑證第一次要按「繼續前往」
+    volumes:
+      - edge_certs:/etc/nginx/certs
     depends_on:
       - laravel-app
     networks:
@@ -113,3 +116,4 @@ volumes:
   laravel_vendor:
   work_dev_node_modules:
   mes_dev_node_modules:
+  edge_certs: # 測試環境 https 自簽憑證，留著重 build 才不用重新信任

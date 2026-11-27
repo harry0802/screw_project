@@ -16,6 +16,8 @@ COPY mes/. .
 RUN npm run build
 
 FROM nginx:alpine
+RUN apk add --no-cache openssl
+COPY nginx/gen-self-signed-cert.sh /docker-entrypoint.d/05-gen-self-signed-cert.sh
 COPY nginx/edge.conf /etc/nginx/conf.d/default.conf
 COPY --from=work-build /app/dist /usr/share/nginx/html/work
 COPY --from=mes-build /app/dist /usr/share/nginx/html/mes
