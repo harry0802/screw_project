@@ -27,10 +27,12 @@ const [targetIssue = "", iterationsArg] = cliArgs.filter((arg) => !arg.startsWit
 const maxIterations = Number(iterationsArg) || 30;
 const forceSync = cliArgs.includes(FORCE_SYNC_FLAG);
 
-//* 只重試連不上 API 這類暫時性錯誤；其他錯誤照樣直接停
-const NETWORK_ERROR_PATTERN = /EAI_AGAIN|ENOTFOUND|ECONNRESET|ETIMEDOUT|ECONNREFUSED|Can't reach the API server/;
-const NETWORK_RETRY_LIMIT = 3;
-const NETWORK_RETRY_DELAY_MS = 60_000;
+//* 只重試暫時性錯誤：連不上 API，或 agent 做完一張票卻沒結束（閒置逾時）；其他錯誤照樣直接停
+//? agent 沒輸出完成訊號時 sandcastle 不會強制收尾，claude 做完不退出就只能等到閒置逾時
+const RETRYABLE_ERROR_PATTERN =
+  /EAI_AGAIN|ENOTFOUND|ECONNRESET|ETIMEDOUT|ECONNREFUSED|Can't reach the API server|Agent idle for/;
+const RETRY_LIMIT = 3;
+const RETRY_DELAY_MS = 60_000;
 
 //* 這天以前結案的票不報 KPI
 const GLPI_REPORT_SINCE = "2026-11-17";
@@ -45,6 +47,8 @@ const GLPI_ALLOWED_TOOLS = [
   //* 檔案規則要用 Edit（涵蓋 Write）；// 開頭才是絕對路徑，單一 / 會被當成相對專案根目錄
   "Edit(//tmp/**)",
 ];
+
+const TERMINAL_BELL = "\x07";
 
 //* apache 的 gid：laravel/storage、bootstrap/cache 是 48:48 775，agent 要在這個群組才寫得進去
 const APACHE_GID = 48;
@@ -83,25 +87,31 @@ try {
     },
     maxIterations,
   };
-  await runWithNetworkRetry(options);
+  await runWithRetry(options);
 } finally {
   //! 先斷開開發庫，臨時 Oracle 的網路上還掛著它就刪不掉
   devReadonly?.detach();
   oracle?.stop();
   reportKpi();
+  ringTerminalBell();
 }
 
-//* 網路斷一下就重開一輪：做到一半的改動還在 bind-mount 的 repo 裡，重開後 agent 會看到接著做
-async function runWithNetworkRetry(options: RunOptions, attempt = 1): Promise<void> {
+//* 暫時性錯誤就重開一輪：做到一半的改動還在 bind-mount 的 repo 裡，重開後 agent 會看到接著做
+async function runWithRetry(options: RunOptions, attempt = 1): Promise<void> {
   try {
     await run(options);
   } catch (error) {
     const message = String((error as Error)?.message ?? error);
-    if (attempt > NETWORK_RETRY_LIMIT || !NETWORK_ERROR_PATTERN.test(message)) throw error;
-    console.warn(`網路錯誤，${NETWORK_RETRY_DELAY_MS / 1000} 秒後重開（第 ${attempt}/${NETWORK_RETRY_LIMIT} 次）：${message.split("\n")[0]}`);
-    await sleep(NETWORK_RETRY_DELAY_MS);
-    return runWithNetworkRetry(options, attempt + 1);
+    if (attempt > RETRY_LIMIT || !RETRYABLE_ERROR_PATTERN.test(message)) throw error;
+    console.warn(`暫時性錯誤，${RETRY_DELAY_MS / 1000} 秒後重開（第 ${attempt}/${RETRY_LIMIT} 次）：${message.split("\n")[0]}`);
+    await sleep(RETRY_DELAY_MS);
+    return runWithRetry(options, attempt + 1);
   }
+}
+
+//* 跑完（含出錯）響一聲，人在別的視窗也知道 AFK 結束了；聲音由使用者那端的終端機發出
+function ringTerminalBell() {
+  process.stdout.write(TERMINAL_BELL);
 }
 
 //* 報工在本機跑、不在沙盒：glpi-kpi 服務（localhost:5185）和 skill 都只在本機
