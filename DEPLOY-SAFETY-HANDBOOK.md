@@ -383,6 +383,9 @@ origin/main ──(C：部署，用 safe-pull.sh)──────────�
   - 同一頁「測試中繼站」按一次，確認正式的中繼站網址與密碼正確
   - **正式 `.env` 補 `FIELD_ISSUE_PUBLIC_URL=https://app.homnreen.com.tw`**（先 `grep FIELD_ISSUE_PUBLIC_URL .env` 看有沒有設過，改完 `php artisan config:clear`）。沒設會用 `APP_URL`，正式機目前是 `http://localhost`，信裡的影片連結收件人點不開
 - [ ] **問題回報網頁內錄影（#424、#425、#426）**：只有 work 前端，沒有 migration。網頁內錄影（720p、全螢幕、拉近、補光燈）**只在 https 網址才會啟用**，用 http 開會自動退回手機內建相機（照樣能錄，但檔案大很多）。正式網址 `https://app.homnreen.com.tw` 用的是公司自簽憑證（Homnreen Internal CA）：上線前拿一支現場 PDA 開 `https://app.homnreen.com.tw/work/`，看會不會跳憑證警告（會跳就要在 PDA 裝根憑證）；上線後找 1～2 支 PDA 實際錄一次，確認出現的是網頁內的全螢幕錄影畫面，不是手機內建相機
+- [ ] **報工選了桶子就一定要填毛重**：只有 work 前端，沒有 migration。選了大／中／小桶，毛重沒填（或填 0）就擋下不能送出，按送出才跳紅字；選「空桶」照舊可以不填。提示已有英、越、印、泰文。上線前跟現場講一聲「選了桶子要連桶一起秤、填毛重」
+  - 只有 work 報工畫面會擋，後端和 mes 後台補報工不擋
+  - 刻意不擋「毛重比桶子還輕」（樣品可能只有幾隻但有用桶重），這種報工淨重會是負數、讓累計淨重變少；看到負淨重先問現場是不是只秤了樣品
 - [ ] **週排班表未看過的異動（#179）**：`2026_10_03_000001_create_schedule_change_tables`（`schedule_changes`、`schedule_change_views`）。**laravel 要先於 mes 上**：舊後端沒有 `schedule-changes` 端點，前端查詢失敗時只是不顯示黃點，但標記看過會一直 404
 
 ---
